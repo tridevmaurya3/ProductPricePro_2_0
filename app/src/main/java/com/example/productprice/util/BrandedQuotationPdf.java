@@ -17,7 +17,10 @@ public final class BrandedQuotationPdf {
 
   private static final int W = 595, H = 842;
   private static final float LEFT = 32, RIGHT = 563;
-  private static final float[] X = {32, 58, 287, 320, 377, 463, 563};
+  private static final float[] X = {LEFT, 57, 274, 310, 348, 412, 473, 522, RIGHT};
+  private static final String[] HEADINGS = {
+    "#", "PRODUCT / PACK", "QTY", "VP", "DISCOUNT %", "LEVEL", "UNIT PRICE", "AMOUNT"
+  };
   private final PdfDocument pdf = new PdfDocument();
   private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
   private Canvas canvas;
@@ -109,7 +112,7 @@ public final class BrandedQuotationPdf {
       CartItem item = items.get(index);
       List<String> nameLines = wrap(item.getProduct().getName(), X[2] - X[1] - 16, 10);
       List<String> detail =
-          wrap(join(item.getProduct().getCategory(), tier(item.getTier())), X[2] - X[1] - 16, 7.5f);
+          wrap(item.getProduct().getCategory(), X[2] - X[1] - 16, 7.5f);
       int offset = 0;
       do {
         if (y + 52 > 716) nextPage();
@@ -133,10 +136,21 @@ public final class BrandedQuotationPdf {
           }
         else text("Continued on next page", X[1] + 8, detailY, 7.5f, muted, false);
         if (offset == 0) {
-          right(String.valueOf(item.getQuantity()), X[3] - 8, y + 19, 10, ink);
-          right(decimal(item.getTotalVp()), X[4] - 8, y + 19, 9, ink);
-          right(money(item.getUnitPrice()), X[5] - 8, y + 19, 10, ink);
-          right(money(item.getTotalPrice()), X[6] - 8, y + 19, 10, green);
+          String selectedTier = item.getTier();
+          String discount = discountPercent(selectedTier);
+          String level = Product.tierLabel(selectedTier);
+          if (level.endsWith(" " + discount)) {
+            level = level.substring(0, level.length() - discount.length()).trim();
+          } else if (discount.equals("0%")) {
+            level = "MRP";
+          }
+          float baseline = y + 18;
+          cell(String.valueOf(item.getQuantity()), 2, baseline, 10, ink, false);
+          cell(decimal(item.getTotalVp()), 3, baseline, 9, ink, false);
+          cell(discount, 4, baseline, 9, green, true);
+          cell(level, 5, baseline, 9, green, false);
+          cell(money(item.getUnitPrice()), 6, baseline, 10, ink, false);
+          cell(money(item.getTotalPrice()), 7, baseline, 10, green, false);
         }
         line(LEFT, y + rowHeight, RIGHT, y + rowHeight, Color.rgb(219, 231, 223));
         y += rowHeight;
@@ -203,12 +217,11 @@ public final class BrandedQuotationPdf {
     }
     y += 10;
     rect(LEFT, y, RIGHT, y + 25, green);
-    String[] heads = {"#", "PRODUCT / PACK", "QTY", "VP", "UNIT PRICE", "AMOUNT"};
-    // Headings use the same column anchors as their values on every page.
-    text(heads[0], X[0] + 7, y + 16, 8, Color.WHITE, true);
-    text(heads[1], X[1] + 8, y + 16, 8, Color.WHITE, true);
-    for (int i = 2; i < heads.length; i++)
-      right(heads[i], X[i + 1] - 8, y + 16, 8, Color.WHITE, true);
+    text(HEADINGS[0], X[0] + 7, y + 16, 8, Color.WHITE, true);
+    text(HEADINGS[1], X[1] + 8, y + 16, 8, Color.WHITE, true);
+    for (int i = 2; i < HEADINGS.length; i++) {
+      cell(HEADINGS[i], i, y + 16, 8, Color.WHITE, true);
+    }
     y += 25;
   }
 
@@ -236,6 +249,22 @@ public final class BrandedQuotationPdf {
     p.setTextSize(size);
     p.setTypeface(bold ? Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) : Typeface.SANS_SERIF);
     text(s, x - p.measureText(s), baseline, size, color, bold);
+  }
+
+  private void cell(String value, int column, float baseline, float size, int color, boolean bold) {
+    float padding = 5;
+    float width = X[column + 1] - X[column] - 2 * padding;
+    p.setTextSize(size);
+    p.setTypeface(bold ? Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) : Typeface.SANS_SERIF);
+    float measured = p.measureText(value);
+    if (measured > width) size *= width / measured;
+    if (column == 4 || column == 5) {
+      p.setTextSize(size);
+      float center = (X[column] + X[column + 1]) / 2;
+      text(value, center - p.measureText(value) / 2, baseline, size, color, bold);
+    } else {
+      right(value, X[column + 1] - padding, baseline, size, color, bold);
+    }
   }
 
   private void rect(float l, float t, float r, float b, int color) {
@@ -288,12 +317,8 @@ public final class BrandedQuotationPdf {
     return a.isEmpty() ? b : b.isEmpty() ? a : a + "  |  " + b;
   }
 
-  private static String tier(String t) {
-    if ("Price@15".equals(t)) return "Bronze Preferred";
-    if ("Price@25".equals(t)) return "25% level / Silver";
-    if ("Price@35".equals(t)) return "35% level / Gold";
-    if ("Price@42".equals(t)) return "42% level";
-    if ("Price@50".equals(t)) return "Supervisor";
-    return "MRP";
+  private static String discountPercent(String tier) {
+    String prefix = "Price@";
+    return tier.startsWith(prefix) ? tier.substring(prefix.length()) + "%" : "0%";
   }
 }
