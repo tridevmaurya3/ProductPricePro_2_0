@@ -115,7 +115,7 @@ public class PriceUpdateActivity extends AppCompatActivity {
     analyzeCompanyPdfsButton.setVisibility(View.GONE);
     pdfSelectionSummaryText.setText(
         "Automatic Stock No., products, categories, VP and exact prices. Opens the same complete"
-            + " import used by Official PDF Catalog.");
+            + " import used by Smart Price Update (PDF / Excel).");
   }
 
   @Override
@@ -1431,3 +1431,4 @@ public class PriceUpdateActivity extends AppCompatActivity {
     private final List<String> warnings = new ArrayList<>();
   }
 }
+

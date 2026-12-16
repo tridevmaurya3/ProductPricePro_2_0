@@ -16,7 +16,7 @@ import com.example.productprice.data.ProductDbHelper;
 import com.example.productprice.model.CompanyPriceDocument;
 import com.example.productprice.model.OfficialCatalogBuildResult;
 import com.example.productprice.model.Product;
-import com.example.productprice.util.CompanyPricePdfParser;
+import com.example.productprice.util.CompanyPriceFileParser;
 import com.example.productprice.util.OfficialFullCatalogBuilder;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
@@ -38,6 +38,7 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
 
   private MaterialButton restoreButton;
   private MaterialButton selectButton;
+  private MaterialButton selectExcelButton;
   private MaterialButton reviewReplaceButton;
   private MaterialButton manualToolsButton;
   private LinearProgressIndicator progress;
@@ -49,6 +50,8 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
   private TextView resultSummary;
   private TextView categorySummary;
   private TextView warningText;
+  private View catalogMetrics;
+  private TextView productCount, categoryCount, skuMatch;
 
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
   private final List<Uri> selectedUris = new ArrayList<>();
@@ -60,7 +63,7 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
 
   private final ActivityResultLauncher<String[]> pickerLauncher =
       registerForActivityResult(
-          new ActivityResultContracts.OpenMultipleDocuments(), this::onPdfsSelected);
+          new ActivityResultContracts.OpenMultipleDocuments(), this::onFilesSelected);
 
   @Override
   protected void onCreate(Bundle savedInstanceState) {
@@ -75,7 +78,7 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
     bindActions();
     MaterialButton restore = new MaterialButton(this);
     restoreButton = restore;
-    restore.setText("Restore catalog before last PDF import");
+    restore.setText("Restore catalog before last import");
     ((android.view.ViewGroup) manualToolsButton.getParent()).addView(restore);
     restore.setEnabled(replaceRepository.hasBackup());
     restore.setOnClickListener(
@@ -123,6 +126,7 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
     toolbar.setNavigationOnClickListener(view -> finish());
 
     selectButton = findViewById(R.id.button_select_official_catalog_pdfs);
+    selectExcelButton = findViewById(R.id.button_select_official_catalog_excel);
     reviewReplaceButton = findViewById(R.id.button_review_replace_catalog);
     manualToolsButton = findViewById(R.id.button_open_manual_price_tools);
     progress = findViewById(R.id.progress_official_catalog);
@@ -134,11 +138,22 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
     resultSummary = findViewById(R.id.text_official_catalog_summary);
     categorySummary = findViewById(R.id.text_official_catalog_categories);
     warningText = findViewById(R.id.text_official_catalog_warnings);
+    catalogMetrics = findViewById(R.id.official_catalog_metrics);
+    productCount = findViewById(R.id.text_official_product_count);
+    categoryCount = findViewById(R.id.text_official_category_count);
+    skuMatch = findViewById(R.id.text_official_sku_match);
   }
 
   private void bindActions() {
     selectButton.setOnClickListener(
         view -> pickerLauncher.launch(new String[] {"application/pdf"}));
+    selectExcelButton.setOnClickListener(
+        view -> pickerLauncher.launch(new String[] {
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-excel.sheet.macroEnabled.12",
+            "application/vnd.ms-excel",
+            "application/octet-stream"
+        }));
 
     reviewReplaceButton.setOnClickListener(view -> showCatalogReview());
 
@@ -146,18 +161,21 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
         view -> startActivity(new Intent(this, PriceUpdateActivity.class)));
   }
 
-  private void onPdfsSelected(List<Uri> uris) {
+  private void onFilesSelected(List<Uri> uris) {
     selectedUris.clear();
     selectedNames.clear();
     associateDocument = null;
     preferredDocument = null;
     catalogResult = null;
     resultCard.setVisibility(View.GONE);
+    catalogMetrics.setVisibility(View.GONE);
     reviewReplaceButton.setVisibility(View.GONE);
+    associateStatus.setText("Waiting for file");
+    preferredStatus.setText("Waiting for file");
 
     if (uris == null || uris.size() != 2) {
-      selectionText.setText("Please select exactly 2 PDFs together");
-      Toast.makeText(this, "Select Associate + Preferred Customer PDFs together", Toast.LENGTH_LONG)
+      selectionText.setText("Please select exactly 2 price lists together");
+      Toast.makeText(this, "Select Associate + Preferred Customer price lists together", Toast.LENGTH_LONG)
           .show();
       return;
     }
@@ -174,17 +192,17 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
     }
 
     if (selectedUris.size() != 2) {
-      selectionText.setText("Could not read both selected PDFs");
+      selectionText.setText("Could not read both selected files");
       return;
     }
 
-    selectionText.setText("2 PDFs selected • analyzing automatically…");
+    selectionText.setText("2 files selected • analyzing automatically…");
     associateStatus.setText("Detecting…");
     preferredStatus.setText("Detecting…");
-    analyzeSelectedPdfs();
+    analyzeSelectedFiles();
   }
 
-  private void analyzeSelectedPdfs() {
+  private void analyzeSelectedFiles() {
     if (selectedUris.size() != 2) return;
 
     setBusy(true);
@@ -196,8 +214,8 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
     executor.execute(
         () -> {
           try {
-            CompanyPriceDocument first = CompanyPricePdfParser.parse(this, firstUri, firstName);
-            CompanyPriceDocument second = CompanyPricePdfParser.parse(this, secondUri, secondName);
+            CompanyPriceDocument first = CompanyPriceFileParser.parse(this, firstUri, firstName);
+            CompanyPriceDocument second = CompanyPriceFileParser.parse(this, secondUri, secondName);
 
             Validation validation = validatePair(first, second);
             if (!validation.errors.isEmpty()) {
@@ -234,15 +252,15 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
         }
         result.preferred = document;
       } else {
-        result.errors.add("One selected PDF is not recognized as an official price list.");
+        result.errors.add("One selected file is not recognized as an official price list.");
       }
     }
 
     if (result.associate == null) {
-      result.errors.add("Associate PDF is missing.");
+      result.errors.add("Associate price list is missing.");
     }
     if (result.preferred == null) {
-      result.errors.add("Preferred Customer PDF is missing.");
+      result.errors.add("Preferred Customer price list is missing.");
     }
     if (result.associate == null || result.preferred == null) return result;
 
@@ -250,9 +268,9 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
     String preferredDate = clean(result.preferred.getEffectiveDate());
 
     if (associateDate.isEmpty() || preferredDate.isEmpty()) {
-      result.errors.add("Effective Date was not found in both PDFs.");
-    } else if (!dateKey(associateDate).equals(dateKey(preferredDate))) {
-      result.errors.add("The two PDFs have different Effective Dates.");
+      result.errors.add("Effective Date was not found in both price lists.");
+    } else if (!associateDate.equalsIgnoreCase(preferredDate)) {
+      result.errors.add("The two price lists have different Effective Dates.");
     } else {
       result.effectiveDate = associateDate;
     }
@@ -263,12 +281,12 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
   private void showValidationError(Validation validation) {
     setBusy(false);
     resultCard.setVisibility(View.VISIBLE);
-    resultTitle.setText("PDF validation stopped");
+    resultTitle.setText("Price list validation stopped");
     resultSummary.setText(joinBullets(validation.errors));
     categorySummary.setText("");
     warningText.setVisibility(View.GONE);
     reviewReplaceButton.setVisibility(View.GONE);
-    selectionText.setText("PDF validation needs attention");
+    selectionText.setText("Price list validation needs attention");
 
     associateStatus.setText(
         validation.associate == null
@@ -284,15 +302,15 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
     setBusy(false);
     catalogResult = null;
     resultCard.setVisibility(View.VISIBLE);
-    resultTitle.setText("PDF analysis failed");
+    resultTitle.setText("Price list analysis failed");
     resultSummary.setText(errorMessage(exception));
     categorySummary.setText("");
     warningText.setVisibility(View.GONE);
     reviewReplaceButton.setVisibility(View.GONE);
-    selectionText.setText("Could not analyze the selected PDFs");
+    selectionText.setText("Could not analyze the selected price lists");
     associateStatus.setText("Could not validate");
     preferredStatus.setText("Could not validate");
-    Toast.makeText(this, "PDF analysis failed: " + errorMessage(exception), Toast.LENGTH_LONG)
+    Toast.makeText(this, "Price list analysis failed: " + errorMessage(exception), Toast.LENGTH_LONG)
         .show();
   }
 
@@ -332,16 +350,15 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
     }
 
     resultTitle.setText("Complete official catalog is ready");
+    productCount.setText(built.getProductCount() + "\nProducts");
+    categoryCount.setText(built.getCategoryCount() + "\nCategories");
+    skuMatch.setText("100%\nSKU Match");
+    catalogMetrics.setVisibility(View.VISIBLE);
     resultSummary.setText(
         "Effective "
             + built.getEffectiveDate()
-            + " • "
-            + built.getProductCount()
-            + " products"
-            + " • "
-            + built.getCategoryCount()
-            + " categories\n"
-            + "All app prices will come only from these PDFs: Full/MRP + @15 + @25 + @35 + @42 +"
+            + "\n"
+            + "All app prices will come only from these files: Full/MRP + @15 + @25 + @35 + @42 +"
             + " @50.");
     categorySummary.setText(buildCategorySummary(built));
 
@@ -370,10 +387,30 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
   private void showCatalogReview() {
     OfficialCatalogBuildResult built = catalogResult;
     if (built == null || !built.isReadyToReplace()) {
-      Toast.makeText(this, "Select and validate both PDFs first", Toast.LENGTH_SHORT).show();
+      Toast.makeText(this, "Select and validate both price lists first", Toast.LENGTH_SHORT).show();
       return;
     }
 
+    java.util.Map<String, Product> oldByStock = new java.util.HashMap<>();
+    for (Product old : db.getAllProducts(false))
+      if (!old.getStockNo().isEmpty()) oldByStock.put(old.getStockNo(), old);
+    int added = 0, changed = 0, unchanged = 0;
+    java.util.Set<String> nextStocks = new java.util.HashSet<>();
+    for (Product next : built.getProducts()) {
+      nextStocks.add(next.getStockNo());
+      Product old = oldByStock.get(next.getStockNo());
+      if (old == null) added++;
+      else if (old.getFullPrice() != next.getFullPrice()
+          || old.getPrice15() != next.getPrice15() || old.getPrice25() != next.getPrice25()
+          || old.getPrice35() != next.getPrice35() || old.getPrice42() != next.getPrice42()
+          || old.getPrice50() != next.getPrice50() || Math.abs(old.getVp() - next.getVp()) > .001
+          || !java.util.Objects.equals(old.getName(), next.getName())
+          || !java.util.Objects.equals(old.getCategory(), next.getCategory())) changed++;
+      else unchanged++;
+    }
+    int archived = 0;
+    for (String stock : oldByStock.keySet())
+      if (oldByStock.get(stock).isActive() && !nextStocks.contains(stock)) archived++;
     StringBuilder review = new StringBuilder();
     review
         .append("Effective Date: ")
@@ -389,6 +426,10 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
         .append(built.getCategoryCount())
         .append(" categories\n")
         .append(buildCategorySummary(built))
+        .append("\n\nStock No. comparison: ")
+        .append(added).append(" new • ").append(changed).append(" changed • ")
+        .append(unchanged).append(" unchanged • ").append(archived).append(" absent")
+        .append("\n(Absent official items are archived; legacy name matches may be adopted.)")
         .append("\n\nPRODUCT & PRICE REVIEW\n");
 
     int shown = 0;
@@ -413,6 +454,14 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
           .append(formatRupees(product.getPrice42()))
           .append(" | @50 ")
           .append(formatRupees(product.getPrice50()));
+      Product old = oldByStock.get(product.getStockNo());
+      if (old != null)
+        review.append("\n  Previous: Full ").append(formatRupees(old.getFullPrice()))
+            .append(" | @15 ").append(formatRupees(old.getPrice15()))
+            .append(" | @25 ").append(formatRupees(old.getPrice25()))
+            .append(" | @35 ").append(formatRupees(old.getPrice35()))
+            .append(" | @42 ").append(formatRupees(old.getPrice42()))
+            .append(" | @50 ").append(formatRupees(old.getPrice50()));
       shown++;
     }
 
@@ -466,7 +515,7 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
         .setTitle("Sync Complete Official Catalog?")
         .setMessage(
             "Automatically adds new Stock Nos. and categories, updates official names, VP and exact"
-                + " prices, and archives official items absent from the new PDFs. Custom products"
+                + " prices, and archives official items absent from the new lists. Custom products"
                 + " are preserved.\n\n"
                 + "A complete catalog + price-history snapshot is saved for Restore. Customers,"
                 + " quotations and App Lock stay unchanged.")
@@ -481,7 +530,7 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
 
     setBusy(true);
     reviewReplaceButton.setVisibility(View.GONE);
-    selectionText.setText("Replacing old catalog with official PDF catalog…");
+    selectionText.setText("Replacing old catalog with official catalog…");
 
     executor.execute(
         () -> {
@@ -525,17 +574,18 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
             + " categories • Effective "
             + replaceResult.getEffectiveDate());
     categorySummary.setText(
-        "All official PDF products and categories are active. Your custom products and saved"
+        "All official products and categories are active. Your custom products and saved"
             + " quotations are preserved.");
     warningText.setVisibility(View.GONE);
     reviewReplaceButton.setVisibility(View.GONE);
     selectionText.setText("Official catalog is now active");
+    catalogMetrics.setVisibility(View.GONE);
 
     new MaterialAlertDialogBuilder(this)
         .setTitle("Catalog Updated")
         .setMessage(
             replaceResult.getNewProductCount()
-                + " official products are now active with their PDF Full, @15, @25, @35, @42 and"
+                + " official products are now active with their Full, @15, @25, @35, @42 and"
                 + " @50 prices.")
         .setNegativeButton("Stay Here", null)
         .setPositiveButton(
@@ -549,8 +599,8 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
         type == CompanyPriceDocument.DocumentType.ASSOCIATE ? associateDocument : preferredDocument;
     if (document == null || clean(document.getSourceName()).isEmpty()) {
       return type == CompanyPriceDocument.DocumentType.ASSOCIATE
-          ? "Associate PDF"
-          : "Preferred Customer PDF";
+          ? "Associate price list"
+          : "Preferred Customer price list";
     }
     return document.getSourceName();
   }
@@ -567,13 +617,14 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
   private void setBusy(boolean busy) {
     if (restoreButton != null) restoreButton.setEnabled(!busy && replaceRepository.hasBackup());
     selectButton.setEnabled(!busy);
+    selectExcelButton.setEnabled(!busy);
     manualToolsButton.setEnabled(!busy);
     reviewReplaceButton.setEnabled(!busy);
     progress.setVisibility(busy ? View.VISIBLE : View.GONE);
   }
 
   private String displayName(Uri uri) {
-    if (uri == null) return "Selected PDF";
+    if (uri == null) return "Selected file";
     try (Cursor cursor =
         getContentResolver()
             .query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
@@ -586,14 +637,7 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
       }
     } catch (Exception ignored) {
     }
-    return "Selected PDF";
-  }
-
-  private String dateKey(String value) {
-    return clean(value)
-        .toLowerCase(Locale.US)
-        .replaceAll("(?<=\\d)(st|nd|rd|th)\\b", "")
-        .replaceAll("[^a-z0-9]+", "");
+    return "Selected file";
   }
 
   private String joinBullets(List<String> values) {
@@ -637,3 +681,4 @@ public class OfficialPdfCatalogActivity extends AppCompatActivity {
     private final List<String> errors = new ArrayList<>();
   }
 }
+

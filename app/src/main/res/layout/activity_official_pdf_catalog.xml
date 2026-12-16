@@ -15,7 +15,7 @@
         app:navigationIconTint="@color/white"
         app:subtitle="Automatic products, categories and exact prices"
         app:subtitleTextColor="#E7F5EC"
-        app:title="Official PDF Catalog"
+        app:title="Smart Price Update"
         app:titleTextColor="@color/white" />
 
     <ScrollView
@@ -51,7 +51,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Smart Official Catalog Import"
+                        android:text="Select Official Price Lists"
                         android:textColor="#173B24"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -60,19 +60,57 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:text="Select Associate + Preferred Customer PDFs together. Every detected Stock No. is checked across both files. New products, flavours, packs and categories are added automatically after review."
+                        android:text="Select Associate + Preferred Customer price lists together. PDF, XLSX and XLSM are supported. Stock numbers and prices are checked before updating."
                         android:textColor="#53635A"
                         android:textSize="10sp" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/button_select_official_catalog_pdfs"
+                    <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="42dp"
-                        android:layout_marginTop="10dp"
-                        android:text="Select 2 Official PDFs"
-                        android:textSize="11sp"
-                        app:icon="@drawable/ic_pdf"
-                        app:iconSize="15dp" />
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/button_select_official_catalog_pdfs"
+                            android:layout_width="0dp"
+                            android:layout_height="64dp"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="4dp"
+                            android:gravity="center"
+                            android:text="Attach PDF"
+                            android:textAllCaps="false"
+                            android:textColor="@color/danger"
+                            android:textSize="12sp"
+                            app:backgroundTint="#FCE9E7"
+                            app:cornerRadius="12dp"
+                            app:icon="@drawable/ic_pdf"
+                            app:iconGravity="textTop"
+                            app:iconSize="22dp"
+                            app:iconTint="@color/danger"
+                            app:strokeColor="#F0C8C3"
+                            app:strokeWidth="1dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/button_select_official_catalog_excel"
+                            android:layout_width="0dp"
+                            android:layout_height="64dp"
+                            android:layout_weight="1"
+                            android:layout_marginStart="4dp"
+                            android:gravity="center"
+                            android:text="Attach Excel"
+                            android:textAllCaps="false"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="12sp"
+                            app:backgroundTint="@color/primary_light"
+                            app:cornerRadius="12dp"
+                            app:icon="@drawable/ic_excel_import"
+                            app:iconGravity="textTop"
+                            app:iconSize="22dp"
+                            app:iconTint="@color/primary_dark"
+                            app:strokeColor="#A7D8B7"
+                            app:strokeWidth="1dp" />
+
+                    </LinearLayout>
 
                     <TextView
                         android:id="@+id/text_official_catalog_selection"
@@ -80,7 +118,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="5dp"
                         android:gravity="center"
-                        android:text="No PDFs selected"
+                        android:text="No price lists selected"
                         android:textColor="#68766E"
                         android:textSize="9sp" />
 
@@ -99,13 +137,12 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:orientation="horizontal">
+                android:orientation="vertical">
 
                 <com.google.android.material.card.MaterialCardView
-                    android:layout_width="0dp"
-                    android:layout_height="72dp"
-                    android:layout_marginEnd="4dp"
-                    android:layout_weight="1"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:layout_marginBottom="4dp"
                     app:cardBackgroundColor="#FFFDF7"
                     app:cardCornerRadius="12dp"
                     app:cardElevation="0dp"
@@ -133,7 +170,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:maxLines="2"
-                            android:text="Waiting for PDF"
+                            android:text="Waiting for file"
                             android:textColor="#252525"
                             android:textSize="10sp"
                             android:textStyle="bold" />
@@ -143,10 +180,9 @@
                 </com.google.android.material.card.MaterialCardView>
 
                 <com.google.android.material.card.MaterialCardView
-                    android:layout_width="0dp"
-                    android:layout_height="72dp"
-                    android:layout_marginStart="4dp"
-                    android:layout_weight="1"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+
                     app:cardBackgroundColor="#F5F9FF"
                     app:cardCornerRadius="12dp"
                     app:cardElevation="0dp"
@@ -174,7 +210,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:maxLines="2"
-                            android:text="Waiting for PDF"
+                            android:text="Waiting for file"
                             android:textColor="#252525"
                             android:textSize="10sp"
                             android:textStyle="bold" />
@@ -220,6 +256,48 @@
                         android:textColor="#425249"
                         android:textSize="10sp" />
 
+                    <LinearLayout
+                        android:id="@+id/official_catalog_metrics"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:orientation="horizontal"
+                        android:background="@color/primary_light"
+                        android:padding="8dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/text_official_product_count"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/text_official_category_count"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/text_official_sku_match"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:textColor="@color/primary_dark"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
                     <TextView
                         android:id="@+id/text_official_catalog_categories"
                         android:layout_width="match_parent"
@@ -243,7 +321,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="42dp"
                         android:layout_marginTop="10dp"
-                        android:text="Review &amp; Sync Complete Catalog"
+                        android:text="Review &amp; Update Prices"
                         android:textSize="11sp"
                         android:visibility="gone" />
 
@@ -279,7 +357,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Final Apply automatically adds new products and categories, updates official prices and VP, and archives missing official items. Custom products are preserved. A complete snapshot supports Restore. Customers and saved quotations remain untouched."
+                        android:text="Final Apply automatically adds new products and categories, updates official prices and VP, and archives missing official items. Custom products are preserved. Backup &amp; Restore protection is automatic. Customers and saved quotations remain untouched."
                         android:textColor="#725F58"
                         android:textSize="9sp" />
 
@@ -301,3 +379,4 @@
     </ScrollView>
 
 </LinearLayout>
+

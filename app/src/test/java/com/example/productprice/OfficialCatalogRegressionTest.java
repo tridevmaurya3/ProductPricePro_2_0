@@ -60,6 +60,8 @@ public class OfficialCatalogRegressionTest {
       org.junit.Assume.assumeNotNull(dir);
       File source =
           new File(dir, name.equals("associate") ? "Associate.pdf" : "Prefered Customer.pdf");
+      if (!source.isFile())
+        source = new File(dir, name.equals("associate") ? "Associate (1).pdf" : "Preferred.pdf");
       org.junit.Assume.assumeTrue("Local official PDF fixture not supplied", source.isFile());
       try (InputStream in = new FileInputStream(source);
           OutputStream out = new FileOutputStream(file)) {
@@ -173,6 +175,77 @@ public class OfficialCatalogRegressionTest {
     assertFalse(
         OfficialFullCatalogBuilder.build(a, new CompanyPriceDocument(), a.getEffectiveDate())
             .isReadyToReplace());
+  }
+
+  @Test
+  public void decemberPdfAndExcelProduceIdenticalCatalogs() throws Exception {
+    String dir = System.getProperty("official.fixture.dir");
+    org.junit.Assume.assumeNotNull(dir);
+    File aFile = new File(dir, "Associate.xlsm"), pFile = new File(dir, "preferred.xlsx");
+    org.junit.Assume.assumeTrue(aFile.isFile() && pFile.isFile());
+    CompanyPriceDocument a, p;
+    try (InputStream in = new FileInputStream(aFile)) {
+      a = CompanyPriceExcelParser.parse(in, aFile.getName());
+    }
+    try (InputStream in = new FileInputStream(pFile)) {
+      p = CompanyPriceExcelParser.parse(in, pFile.getName());
+    }
+    CompanyPriceDocument ap = read("associate"), pp = read("preferred");
+    OfficialCatalogBuildResult excel = OfficialFullCatalogBuilder.build(a, p, a.getEffectiveDate());
+    OfficialCatalogBuildResult pdf = OfficialFullCatalogBuilder.build(ap, pp, ap.getEffectiveDate());
+    assertTrue(excel.getErrors().toString(), excel.isReadyToReplace());
+    assertTrue(pdf.getErrors().toString(), pdf.isReadyToReplace());
+    assertEquals("10 December 2026", excel.getEffectiveDate());
+    assertEquals(excel.getEffectiveDate(), pdf.getEffectiveDate());
+    assertEquals(57, excel.getProductCount());
+    assertEquals(57, pdf.getProductCount());
+    assertEquals(15, pdf.getCategoryCount());
+    Map<String, Product> byStock = new HashMap<>();
+    for (Product product : excel.getProducts()) byStock.put(product.getStockNo(), product);
+    for (Product product : pdf.getProducts()) {
+      Product x = byStock.get(product.getStockNo());
+      assertNotNull(product.getStockNo(), x);
+      assertEquals(x.getCategory(), product.getCategory());
+      assertEquals(x.getVp(), product.getVp(), .001);
+      assertEquals(x.getFullPrice(), product.getFullPrice());
+      assertEquals(x.getPrice15(), product.getPrice15());
+      assertEquals(x.getPrice25(), product.getPrice25());
+      assertEquals(x.getPrice35(), product.getPrice35());
+      assertEquals(x.getPrice42(), product.getPrice42());
+      assertEquals(x.getPrice50(), product.getPrice50());
+    }
+    // Exercise actual SQL replacement in Robolectric with both file pairs, keep identity stable.
+    ProductDbHelper helper = ProductDbHelper.getInstance(context);
+    OfficialCatalogReplaceRepository repo = new OfficialCatalogReplaceRepository(context, helper);
+    Product custom = new Product();
+    custom.setName("User custom catalog item");
+    custom.setCategory("CUSTOM");
+    custom.setFullPrice(123);
+    helper.saveProduct(custom);
+    repo.replaceWithOfficialCatalog(excel.getProducts(), excel.getEffectiveDate());
+    Map<String, Long> ids = new HashMap<>();
+    for (Product x : excel.getProducts()) {
+      Product saved = helper.getProductByStock(x.getStockNo());
+      assertNotNull(saved);
+      assertEquals(x.getFullPrice(), saved.getFullPrice());
+      assertEquals(x.getPrice15(), saved.getPrice15());
+      assertEquals(x.getPrice50(), saved.getPrice50());
+      ids.put(x.getStockNo(), saved.getId());
+    }
+    repo.replaceWithOfficialCatalog(pdf.getProducts(), pdf.getEffectiveDate());
+    for (Product x : pdf.getProducts()) {
+      Product saved = helper.getProductByStock(x.getStockNo());
+      assertEquals(ids.get(x.getStockNo()).longValue(), saved.getId());
+      assertEquals(x.getPrice25(), saved.getPrice25());
+      assertEquals(x.getPrice35(), saved.getPrice35());
+      assertEquals(x.getPrice42(), saved.getPrice42());
+      assertTrue(saved.isActive());
+    }
+    assertTrue(repo.hasBackup());
+    assertTrue(repo.restoreLastCatalog());
+    for (Product x : excel.getProducts())
+      assertEquals(ids.get(x.getStockNo()).longValue(), helper.getProductByStock(x.getStockNo()).getId());
+    assertEquals(123, helper.getProduct(custom.getId()).getFullPrice());
   }
 
   @Test
@@ -354,3 +427,4 @@ public class OfficialCatalogRegressionTest {
       }
   }
 }
+

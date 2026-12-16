@@ -135,7 +135,7 @@ public final class MainToolsPopup {
 
                 title.setText(
                         effectiveDate == null || effectiveDate.trim().isEmpty()
-                                ? "Official PDF catalog active"
+                                ? "Official price catalog active"
                                 : "Effective " + effectiveDate.trim()
                 );
 
@@ -164,8 +164,8 @@ public final class MainToolsPopup {
                     repository.getLatestOfficialPdfUpdate();
 
             if (latest == null) {
-                title.setText("No official PDF catalog yet");
-                detail.setText("Price Update → select both official company PDFs");
+                title.setText("No official price catalog yet");
+                detail.setText("Price Update → select both official company price lists (PDF or Excel)");
                 return;
             }
 
@@ -223,3 +223,4 @@ public final class MainToolsPopup {
         );
     }
 }
+

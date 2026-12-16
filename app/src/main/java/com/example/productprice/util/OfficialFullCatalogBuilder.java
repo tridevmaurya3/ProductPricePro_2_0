@@ -9,23 +9,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
-/**
- * Builds a completely fresh app catalogue from the two official company PDFs.
- *
- * <p>Source of truth: - Associate PDF: MRP/Full, @25, @35, @42, @50 and VP. - Preferred Customer
- * PDF: @15/Bronze.
- *
- * <p>The two PDFs are intentionally not forced to have identical @25/@35 values for every parsed
- * row. PDF table extraction can attach a shared-price block to a neighbouring flavour row, and the
- * company may also publish presentation differences. Such differences are reported as warnings, not
- * as blockers. The app never reuses any legacy database price while building this catalog.
+/** Reconciles complete official lists by Stock No., without using legacy database prices.
+ * Associate supplies MRP/VP and 25/35/42/50; Preferred supplies Bronze (15).
+ * Shared MRP/VP/Silver/Gold must match before a catalog can replace existing data.
  */
 public final class OfficialFullCatalogBuilder {
-
-  private static final Pattern STOCK_LINE =
-      Pattern.compile("^\\s*([0-9]{4}|[0-9]{3}[A-Z])\\b.*$", Pattern.CASE_INSENSITIVE);
 
   private OfficialFullCatalogBuilder() {}
 
@@ -33,7 +22,7 @@ public final class OfficialFullCatalogBuilder {
       CompanyPriceDocument associate, CompanyPriceDocument preferred, String effectiveDate) {
     OfficialCatalogBuildResult result = new OfficialCatalogBuildResult(effectiveDate);
     if (associate == null || preferred == null) {
-      result.addError("Both PDFs are required.");
+      result.addError("Both official price lists are required.");
       return result;
     }
     if (associate.getDocumentType() != CompanyPriceDocument.DocumentType.ASSOCIATE
@@ -42,14 +31,22 @@ public final class OfficialFullCatalogBuilder {
         || preferred.getEffectiveDate().isEmpty()
         || !associate.getEffectiveDate().equalsIgnoreCase(preferred.getEffectiveDate())) {
       result.addError(
-          "Select one Associate and one Preferred Customer PDF with the same effective date.");
+          "Select one Associate and one Preferred Customer price list with the same effective date.");
       return result;
     }
     result.setAssociateRows(associate.getDetectedIdentityCount());
     result.setPreferredRows(preferred.getDetectedIdentityCount());
     Map<String, CompanyPriceRow> a = new LinkedHashMap<>(), b = new LinkedHashMap<>();
-    for (CompanyPriceRow r : associate.getRows()) a.put(normalizeStock(r.getStockNo()), r);
-    for (CompanyPriceRow r : preferred.getRows()) b.put(normalizeStock(r.getStockNo()), r);
+    for (CompanyPriceRow r : associate.getRows()) {
+      String stock = normalizeStock(r.getStockNo());
+      if (stock.isEmpty() || a.put(stock, r) != null)
+        result.addError("Associate: duplicate or missing Stock No. " + stock);
+    }
+    for (CompanyPriceRow r : preferred.getRows()) {
+      String stock = normalizeStock(r.getStockNo());
+      if (stock.isEmpty() || b.put(stock, r) != null)
+        result.addError("Preferred: duplicate or missing Stock No. " + stock);
+    }
     Set<String> stocks = new java.util.LinkedHashSet<>(a.keySet());
     stocks.addAll(b.keySet());
     Set<String> names = new java.util.HashSet<>();
@@ -73,14 +70,22 @@ public final class OfficialFullCatalogBuilder {
           || ar.getPrice42() == null
           || ar.getPrice50() == null) {
         result.incrementSkippedIncompleteRows();
-        result.addError(label + ": incomplete PDF price data; catalog has NOT been applied.");
+        result.addError(label + ": incomplete official price data; catalog has NOT been applied.");
         continue;
       }
       if (ar.getMrp() != pr.getMrp()
           || !samePrice(ar.getPrice25(), pr.getPrice25())
           || !samePrice(ar.getPrice35(), pr.getPrice35())
           || Math.abs(ar.getVolumePoint() - pr.getVolumePoint()) > .011) {
-        result.addError(label + ": the two PDFs disagree on MRP, VP or shared prices.");
+        result.addError(label + ": the two price lists disagree on MRP, VP or shared prices.");
+        continue;
+      }
+      if (ar.getPrice25() <= 0 || ar.getPrice35() <= 0 || ar.getPrice42() <= 0
+          || ar.getPrice50() <= 0 || pr.getPrice15() <= 0
+          || ar.getPrice25() > ar.getMrp() || ar.getPrice35() > ar.getMrp()
+          || ar.getPrice42() > ar.getMrp() || ar.getPrice50() > ar.getMrp()
+          || pr.getPrice15() > ar.getMrp()) {
+        result.addError(label + ": invalid discount price; import stopped.");
         continue;
       }
       String category =
@@ -106,13 +111,17 @@ public final class OfficialFullCatalogBuilder {
       product.setActive(true);
       result.addProduct(product);
     }
-    for (String warning : associate.getWarnings())
+    for (String warning : associate.getWarnings()) {
       if (warning.contains("conflicting duplicate")) result.addError(warning);
-    for (String warning : preferred.getWarnings())
+      else if (warning.contains("supplemental items")) result.addWarning(warning);
+    }
+    for (String warning : preferred.getWarnings()) {
       if (warning.contains("conflicting duplicate")) result.addError(warning);
+      else if (warning.contains("supplemental items")) result.addWarning(warning);
+    }
     if (result.getErrors().isEmpty())
       result.addWarning(
-          "Every detected Stock No. was reconciled across both PDFs; shared price blocks were"
+          "Every detected Stock No. was reconciled across both price lists; shared price blocks were"
               + " completed using matching MRP, VP, Silver and Gold prices.");
     if (stocks.isEmpty()) result.addError("No product identities found.");
     return result;
@@ -147,7 +156,7 @@ public final class OfficialFullCatalogBuilder {
   }
 
   private static String normalizeStock(String value) {
-    return value == null ? "" : value.trim().toUpperCase(Locale.US);
+    return value == null ? "" : CompanyPriceExcelParser.normalizeStock(value);
   }
 
   private static String normalizeName(String value) {
@@ -168,3 +177,4 @@ public final class OfficialFullCatalogBuilder {
         : value.replace("®", "").replace("™", "").replace("–", "-").replaceAll("\\s+", " ").trim();
   }
 }
+

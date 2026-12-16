@@ -21,9 +21,9 @@ public final class LayoutCatalogParser {
     Positions positions = new Positions();
     String text = positions.getText(pdf);
     String upper = text.toUpperCase(Locale.US);
-    boolean associate = upper.contains("ASSOCIATE PRICE LIST") || upper.contains("SUPERVISOR");
+    boolean associate = upper.contains("ASSOCIATE PRICE LIST") || upper.contains("INDIA ASSOCIATES") || upper.contains("SUPERVISOR");
     boolean preferred = upper.contains("PREFERRED CUSTOMERS") || upper.contains("BRONZE PREFERRED");
-    if (!associate && !preferred) throw new IOException("Unrecognized company price list");
+    if (associate == preferred) throw new IOException("Unrecognized or ambiguous company price list");
     output.setDocumentType(
         associate
             ? CompanyPriceDocument.DocumentType.ASSOCIATE
@@ -37,6 +37,34 @@ public final class LayoutCatalogParser {
       if (page.getRotation() != 0)
         throw new IOException("Please use the original unrotated company PDF.");
       List<Line> lines = lines(positions.pages.get(pageIndex++));
+      // Supplement-only pages have a different table schema. Do not treat a promotional
+      // item as a nutrition product or silently drop an unknown nutrition table.
+      int supplementalStart = lines.size();
+      for (int i = 0; i < lines.size(); i++) {
+        String lineText = lines.get(i).text(0, Float.MAX_VALUE).trim();
+        if (CompanyPriceExcelParser.isSupplemental(lineText)) {
+          supplementalStart = Math.min(supplementalStart, i);
+        }
+        if (lineText.toUpperCase(Locale.US).startsWith("NOTES:")) {
+          supplementalStart = Math.min(supplementalStart, i);
+          break;
+        }
+      }
+      int excluded = 0;
+      for (int i = supplementalStart; i < lines.size(); i++) {
+        Line line = lines.get(i);
+        if (!line.words.isEmpty() && line.words.get(0).x < page.getCropBox().getWidth() * .15f
+            && line.words.get(0).text.matches("(?i)(?=.*\\d)[A-Z0-9]{2,12}")) {
+          if (line.words.size() > 1 && !line.words.get(1).text.equals(".")) excluded++;
+        }
+        if (line.text(0, Float.MAX_VALUE).toUpperCase(Locale.US).startsWith("NOTES:")) break;
+      }
+      if (excluded > 0) output.addWarning("Page " + pageIndex + ": excluded " + excluded
+          + " supplemental items outside the nutrition price table (no matching discount columns).");
+      // Only examine lines before a supplemental table/notes; missing full table still
+      // blocks if a core Stock No. is present before that boundary.
+      lines = new ArrayList<>(lines.subList(0, supplementalStart));
+      validateTierOrder(lines, associate, pageIndex);
       int count = associate ? 9 : 6;
       List<Anchor> anchors = new ArrayList<>();
       for (Line line : lines) {
@@ -49,7 +77,7 @@ public final class LayoutCatalogParser {
         double[] values = new double[count];
         for (int i = 0; i < count; i++)
           values[i] = Double.parseDouble(tail.get(i).text.replace("(", "").replace(")", ""));
-        if (values[0] < 1 || values[0] > 100 || values[1] <= 0 || values[2] < 1) continue;
+        if (values[0] < 1 || values[0] > 100 || values[1] < 0 || values[2] < 1) continue;
         boolean valid = true;
         for (int i = associate ? 5 : 3; i < count; i++)
           if (values[i] <= 0 || values[i] > values[2]) valid = false;
@@ -87,7 +115,7 @@ public final class LayoutCatalogParser {
             } catch (Exception e) {
               valid = false;
             }
-          if (!valid || v[0] < 1 || v[0] > 100 || v[1] <= 0 || v[2] <= 0) continue;
+          if (!valid || v[0] < 1 || v[0] > 100 || v[1] < 0 || v[2] <= 0) continue;
           for (int i = associate ? 5 : 3; i < count; i++)
             if (v[i] <= 0 || v[i] > v[2]) valid = false;
           if (valid) repaired.add(new Anchor(line.y, centers[0] - 2, centers[count - 1] - 3, v));
@@ -114,7 +142,7 @@ public final class LayoutCatalogParser {
       }
       if (anchors.isEmpty()) {
         for (Line line : lines)
-          if (line.text(0, Float.MAX_VALUE).matches("^[A-Z0-9]{3,8}\\s+.*")
+          if (line.text(0, Float.MAX_VALUE).matches("^[A-Z0-9]{2,12}\\s+.*")
               && line.words.get(0).text.matches(".*\\d.*"))
             throw new IOException(
                 "Page "
@@ -135,7 +163,7 @@ public final class LayoutCatalogParser {
       float nameX = 0;
       for (Line line : lines)
         if (line.words.size() > 1
-            && line.words.get(0).text.matches("[A-Z0-9]{3,8}")
+            && line.words.get(0).text.matches("[A-Z0-9]{2,12}")
             && line.words.get(0).text.matches(".*\\d.*")
             && line.words.get(0).x < page.getCropBox().getWidth() * .15f) {
           nameX = line.words.get(1).x;
@@ -154,27 +182,34 @@ public final class LayoutCatalogParser {
         boolean stockLine =
             !line.words.isEmpty()
                 && line.words.get(0).x < page.getCropBox().getWidth() * .15f
-                && line.words.get(0).text.matches("[A-Z0-9]{2,8}")
+                && line.words.get(0).text.matches("[A-Z0-9]{2,12}")
                 && line.words.get(0).text.matches(".*\\d.*");
-        String heading = stockLine ? "" : heading(all);
+        String heading = stockLine || line.words.isEmpty() ? "" : heading(all,
+            line.words.get(0).x > page.getCropBox().getWidth() * .25f);
         if (!heading.isEmpty()) {
           category = heading;
           inTable = true;
           continue;
         }
+        if (!inTable && stockLine) throw new IOException("Page " + pageIndex
+            + ": product row found before a recognizable category heading.");
         if (!inTable) continue;
         String left = line.text(0, priceX).trim();
         if (nameX > 0) {
           String code = line.text(0, nameX - 2).replace(" ", "");
-          if (code.matches("[A-Z0-9]{3,8}") && code.matches(".*\\d.*"))
+          if (code.matches("[A-Z0-9]{2,12}") && code.matches(".*\\d.*"))
             left = code + " " + line.text(nameX - 2, priceX).trim();
         }
         java.util.regex.Matcher id =
-            java.util.regex.Pattern.compile("^([A-Z0-9]{3,8})\\s+(.+)$").matcher(left);
+            java.util.regex.Pattern.compile("^([A-Z0-9]{2,12})\\s+(.+)$").matcher(left);
         if (!id.matches()
             || !id.group(1).matches(".*\\d.*")
-            || line.words.get(0).x > page.getCropBox().getWidth() * .15f) continue;
-        String stock = id.group(1);
+            || line.words.get(0).x > page.getCropBox().getWidth() * .15f) {
+          if (stockLine) throw new IOException("Page " + pageIndex
+              + ": could not read product identity " + all);
+          continue;
+        }
+        String stock = CompanyPriceExcelParser.normalizeStock(id.group(1));
         String name = id.group(2).replace("®", "").replace("™", "").trim();
         // Wrapped names continue in the product column, never in a price column.
         for (int j = lineIndex + 1; j < lines.size(); j++) {
@@ -182,8 +217,9 @@ public final class LayoutCatalogParser {
           String continuation = next.text(0, priceX).trim();
           if (next.y - line.y > 12
               || continuation.isEmpty()
-              || continuation.matches("^[A-Z0-9]{3,8}\\s+.*")
-              || !heading(next.text(0, Float.MAX_VALUE)).isEmpty()) break;
+              || continuation.matches("^[A-Z0-9]{2,12}\\s+.*")
+              || !heading(next.text(0, Float.MAX_VALUE),
+                  next.words.get(0).x > page.getCropBox().getWidth() * .25f).isEmpty()) break;
           if (next.words.get(0).x <= line.words.get(0).x + 8) break;
           name += " " + continuation;
         }
@@ -234,7 +270,12 @@ public final class LayoutCatalogParser {
         else if (old.hasAnyMappedPrice()
             && row.hasAnyMappedPrice()
             && (old.getMrp() != row.getMrp()
-                || Math.abs(old.getVolumePoint() - row.getVolumePoint()) > .01))
+                || Math.abs(old.getVolumePoint() - row.getVolumePoint()) > .01
+                || !Objects.equals(old.getPrice15(), row.getPrice15())
+                || !Objects.equals(old.getPrice25(), row.getPrice25())
+                || !Objects.equals(old.getPrice35(), row.getPrice35())
+                || !Objects.equals(old.getPrice42(), row.getPrice42())
+                || !Objects.equals(old.getPrice50(), row.getPrice50())))
           output.addWarning("Stock " + stock + ": conflicting duplicate rows");
       }
     }
@@ -243,11 +284,50 @@ public final class LayoutCatalogParser {
       throw new IOException("No products could be read. Use the original text-based company PDFs.");
   }
 
-  private static String heading(String text) {
+  /**
+   * The layout reader can handle shifted widths and merged rows. It must not silently
+   * interpret reordered discount columns as the old order. Excel handles arbitrary column
+   * order by name; an unfamiliar PDF order is intentionally routed to a clear error.
+   */
+  private static void validateTierOrder(List<Line> lines, boolean associate, int page)
+      throws IOException {
+    String[] tiers = associate ? new String[] {"25%", "35%", "42%", "50%"}
+        : new String[] {"BRONZE", "SILVER", "GOLD"};
+    boolean hasMrpHeading = false;
+    float mrpX = -1;
+    for (Line line : lines) for (Word word : line.words)
+      if (word.text.equalsIgnoreCase("MRP")) { hasMrpHeading = true; mrpX = word.center; }
+    // All tier headings should be close together vertically (the price-table header).
+    for (Line line : lines) {
+      Map<String, Float> positions = new HashMap<>();
+      for (Line candidate : lines) {
+        if (candidate.y < line.y - 8) continue;
+        if (candidate.y > line.y + 8) break;
+        for (Word word : candidate.words) {
+          String key = word.text.toUpperCase(Locale.US);
+          for (String tier : tiers) if (key.equals(tier)) positions.put(tier, word.center);
+        }
+      }
+      if (positions.size() != tiers.length) continue;
+      float last = mrpX;
+      for (String tier : tiers) {
+        float x = positions.get(tier);
+        if (x <= last)
+          throw new IOException("Page " + page + ": discount columns have a new order. Use the Excel price list to avoid incorrect mapping.");
+        last = x;
+      }
+      return;
+    }
+    if (hasMrpHeading)
+      throw new IOException("Page " + page + ": could not verify discount column headings. Use the original Excel file.");
+  }
+
+  private static String heading(String text, boolean centered) {
     String value = text.replace("’", "'").replace("®", "").trim().replaceAll("\\s+", " ");
+    if (!centered && !value.equals(value.toUpperCase(Locale.US))) return "";
+    value = value.toUpperCase(Locale.US);
     if (value.length() < 4
         || value.length() > 80
-        || !value.equals(value.toUpperCase(Locale.US))
         || !value.matches("[A-Z][A-Z0-9 &'()/+.-]+")
         || value.contains("PRICE LIST")
         || value.contains("PREFERRED CUSTOMER")
@@ -462,3 +542,4 @@ public final class LayoutCatalogParser {
     public void shadingFill(COSName name) {}
   }
 }
+
