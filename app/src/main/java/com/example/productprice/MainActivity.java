@@ -24,6 +24,7 @@ import com.example.productprice.model.Product;
 import com.example.productprice.model.SavedQuotation;
 import com.example.productprice.model.SavedQuotationItem;
 import com.example.productprice.util.ExportUtils;
+import com.example.productprice.util.OrderCalculation;
 import com.example.productprice.util.QuotationShareHelper;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
@@ -88,7 +89,13 @@ public class MainActivity extends AppCompatActivity {
   private boolean pickup = false;
   private int deliveryCharge = 100;
   private int deliveryTaxRate = -1;
-  private TextView logisticsText;
+  private TextView retailAmount;
+  private TextView discountLabel, discountAmount;
+  private TextView productGstLabel, productGstAmount;
+  private View listedSubtotalRow, deliveryChargeRow;
+  private TextView listedSubtotalAmount, logisticsText;
+  private TextView deliveryGstLabel, deliveryGstAmount;
+  private TextView breakdownNotice;
   private TextView grandTotal;
 
   private RecyclerView orderRecycler;
@@ -208,7 +215,19 @@ public class MainActivity extends AppCompatActivity {
 
     totalVp = findViewById(R.id.text_total_vp);
 
+    retailAmount = findViewById(R.id.text_retail_amount);
+    discountLabel = findViewById(R.id.text_discount_label);
+    discountAmount = findViewById(R.id.text_discount_amount);
+    productGstLabel = findViewById(R.id.text_product_gst_label);
+    productGstAmount = findViewById(R.id.text_product_gst_amount);
+    listedSubtotalRow = findViewById(R.id.row_listed_subtotal);
+    listedSubtotalAmount = findViewById(R.id.text_listed_subtotal_amount);
+    deliveryChargeRow = findViewById(R.id.row_delivery_charge);
+    deliveryChargeRow.setOnClickListener(v -> configureDelivery());
     logisticsText = findViewById(R.id.text_logistics);
+    deliveryGstLabel = findViewById(R.id.text_delivery_gst_label);
+    deliveryGstAmount = findViewById(R.id.text_delivery_gst_amount);
+    breakdownNotice = findViewById(R.id.text_breakdown_notice);
 
     grandTotal = findViewById(R.id.text_grand_total);
 
@@ -1244,38 +1263,48 @@ public class MainActivity extends AppCompatActivity {
   }
 
   private void updateOrderSummary() {
-    logisticsText.setOnClickListener(v -> configureDelivery());
-    logisticsText.setContentDescription(
-        "Delivery charge. Tap to choose pickup, delivery and print settings");
-    OrderTotals totals = calculateOrderTotals();
-
+    OrderCalculation breakdown = OrderCalculation.calculate(cartItems, pickup, deliveryCharge, deliveryTaxRate);
     boolean orderEmpty = cartItems.isEmpty();
 
     emptyOrder.setVisibility(orderEmpty ? View.VISIBLE : View.GONE);
-
     orderRecycler.setVisibility(orderEmpty ? View.GONE : View.VISIBLE);
+    itemCount.setText(breakdown.quantity + (breakdown.quantity == 1 ? " item" : " items"));
+    totalProducts.setText("Products: " + breakdown.quantity);
+    totalVp.setText(String.format(Locale.getDefault(), "Total VP: %.2f", breakdown.vp));
 
-    itemCount.setText(totals.totalQuantity + (totals.totalQuantity == 1 ? " item" : " items"));
+    // Never present a partial tax breakdown as a complete one.
+    boolean basisAvailable = breakdown.fullBasis || orderEmpty;
+    retailAmount.setText(basisAvailable ? formatRupees(breakdown.retail / 100.0) : "—");
+    discountLabel.setText(orderEmpty ? "Discount"
+        : breakdown.discountTier >= 0 ? "Discount (" + breakdown.discountTier + "%)" : "Discount (Mixed)");
+    discountAmount.setText(basisAvailable
+        ? (breakdown.discount > 0 ? "-" : "") + formatRupees(breakdown.discount / 100.0) : "—");
+    productGstLabel.setText(orderEmpty || !basisAvailable ? "Product GST"
+        : breakdown.productGstRate >= 0 ? "Product GST (" + breakdown.productGstRate + "%)" : "Product GST (Mixed)");
+    productGstAmount.setText(basisAvailable ? formatRupees(breakdown.productGst / 100.0) : "—");
+    listedSubtotalRow.setVisibility(basisAvailable ? View.GONE : View.VISIBLE);
+    listedSubtotalAmount.setText(formatRupees(breakdown.subtotal / 100.0));
 
-    totalProducts.setText("Products: " + totals.totalQuantity);
+    logisticsText.setText(formatRupees(breakdown.deliveryBase() / 100.0));
+    deliveryChargeRow.setContentDescription("Delivery charge " + logisticsText.getText()
+        + ". Edit delivery and pickup settings");
+    deliveryGstLabel.setText(breakdown.deliveryGstIncluded ? "Delivery GST (Included)"
+        : breakdown.deliveryBase() > 0 && breakdown.deliveryGstRate >= 0
+            ? "Delivery GST (" + breakdown.deliveryGstRate + "%)" : "Delivery GST");
+    deliveryGstAmount.setText(breakdown.deliveryGstIncluded ? "—"
+        : formatRupees(breakdown.deliveryGst / 100.0));
+    grandTotal.setText(formatRupees(breakdown.total / 100.0));
 
-    totalVp.setText(String.format(Locale.getDefault(), "Total VP: %.2f", totals.totalVp));
-
-    logisticsText.setText(
-        "Logistics: "
-            + formatRupees(totals.logistics)
-            + (totals.logistics > 0 ? " (below 100 VP, estimated tax included)" : ""));
-
-    com.example.productprice.util.OrderCalculation breakdown = com.example.productprice.util.OrderCalculation.calculate(cartItems, pickup, deliveryCharge, deliveryTaxRate);
-    if (!orderEmpty && breakdown.fullBasis) {
-      logisticsText.append("\nRetail: " + formatRupees(breakdown.retail/100.0)
-        + " • Discount: -" + formatRupees(breakdown.discount/100.0)
-        + " • Product GST: " + formatRupees(breakdown.productGst/100.0));
-      if (breakdown.deliveryGst>0) logisticsText.append(" • Delivery GST: " + formatRupees(breakdown.deliveryGst/100.0));
+    List<String> notices = new ArrayList<>();
+    if (!orderEmpty) {
+      if (!basisAvailable) notices.add("Price breakdown unavailable; listed product total used");
+      if (breakdown.deliveryGstIncluded) notices.add("Delivery fee includes GST; split unavailable");
+      if (breakdown.uncertain) notices.add("GST estimated • Verify at checkout");
+      if (pickup) notices.add("Pickup • No delivery charge");
+      else if (breakdown.vp >= 100 - 0.000001) notices.add("Free delivery (100+ VP)");
     }
-    if (!orderEmpty && breakdown.uncertain) logisticsText.append(" • GST estimate / verify checkout");
-    logisticsText.append(pickup ? " • Pickup • Tap to change" : " • Delivery • Tap to change");
-    grandTotal.setText("Grand Total: " + formatRupees(totals.grandTotal));
+    breakdownNotice.setText(android.text.TextUtils.join("\n", notices));
+    breakdownNotice.setVisibility(notices.isEmpty() ? View.GONE : View.VISIBLE);
 
     if (ORDER_TYPE_CUSTOMER.equals(selectedOrderType)) {
       if (selectedCustomer != null) {

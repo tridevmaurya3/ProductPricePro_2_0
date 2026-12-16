@@ -28,6 +28,33 @@ public class OrderCalculationTest {
     check(order.retail==212380&&order.discount==90878,"Discount uses unit earn base");
     check(order.productGst==6075&&order.deliveryGst==500,"Tax rounding");
     check(order.total==138077,"Checkout total");
+    check(order.discountTier==50&&order.productGstRate==5&&order.deliveryGstRate==5,
+        "Uniform checkout labels");
+    check(order.deliveryBase()==10000&&!order.deliveryGstIncluded,"Delivery separated from GST");
+    OrderCalculation auto=OrderCalculation.calculate(Collections.singletonList(i),false,100);
+    check(auto.uncertain&&auto.deliveryGstRate==5&&auto.deliveryBase()==10000,
+        "Auto delivery tax shown as estimate");
+    OrderCalculation inclusive=OrderCalculation.calculate(Collections.singletonList(i),false,100,0);
+    check(inclusive.deliveryGstIncluded&&inclusive.deliveryGst==0&&inclusive.deliveryBase()==10000,
+        "Inclusive fee must not imply zero GST");
+    Product other=item("118000,100000,80000,103840,94400,84960,78352,70800",4.5,
+        new int[]{1180,1038,944,850,784,708});
+    CartItem second=new CartItem(other,1,"Price@25");
+    OrderCalculation verifiedMixed=OrderCalculation.calculate(Arrays.asList(i,second),false,100);
+    check(verifiedMixed.fullBasis&&verifiedMixed.productGstRate==-1&&verifiedMixed.discountTier==-1,
+        "Known mixed rates and tiers use mixed labels");
+    check(verifiedMixed.deliveryGstIncluded&&verifiedMixed.uncertain,
+        "Mixed tax makes automatic delivery fee inclusive");
+    check(verifiedMixed.retail-verifiedMixed.discount+verifiedMixed.productGst==verifiedMixed.subtotal,
+        "Mixed display rows reconcile product total");
+    check(verifiedMixed.subtotal+verifiedMixed.deliveryBase()+verifiedMixed.deliveryGst==verifiedMixed.total,
+        "Mixed display rows reconcile grand total");
+    OrderCalculation empty=OrderCalculation.calculate(Collections.emptyList(),false,100);
+    check(empty.total==0&&empty.productGstRate==-2&&empty.discountTier==-2,
+        "Empty order has no rate labels");
+    OrderCalculation pickupOrder=OrderCalculation.calculate(Collections.singletonList(i),true,100,5);
+    check(pickupOrder.deliveryBase()==0&&pickupOrder.deliveryGst==0&&!pickupOrder.deliveryGstIncluded,
+        "Pickup shows zero separate charges");
     check(OrderCalculation.calculate(Collections.singletonList(i),true,100,5).total==127577,"Pickup");
     check(OrderCalculation.calculate(Collections.singletonList(i),false,100).total==138077,"Uniform auto delivery estimate");
     SavedQuotationItem saved=SavedQuotationItem.fromCartItem(0,i,0);
@@ -40,6 +67,7 @@ public class OrderCalculationTest {
     i.setQuantity(2);
     OrderCalculation mixed=OrderCalculation.calculate(Arrays.asList(i,old),false,100);
     check(mixed.uncertain&&mixed.delivery==10000,"Unknown mixed rate flagged");
+    check(!mixed.fullBasis&&mixed.deliveryGstIncluded,"Unverified retail discount and GST hidden");
     check(OrderCalculation.calculate(Arrays.asList(i,old),false,100,18).delivery==11800,"Explicit delivery tax");
     p.setPrice50(999);
     check(BillingPrice.rate(p,"Price@50")==-1,"Manual change invalidates old tax basis");
