@@ -26,8 +26,7 @@ public final class QuotationShareHelper {
         cartItems,
         orderType,
         selectedCustomer,
-        ShippingPolicy.calculate(
-            cartItems.stream().mapToDouble(CartItem::getTotalVp).sum(), false, 118));
+        OrderCalculation.calculate(cartItems, false, 100).delivery / 100.0);
   }
 
   public static void createAndSharePdf(
@@ -35,7 +34,7 @@ public final class QuotationShareHelper {
       List<CartItem> cartItems,
       String orderType,
       Customer selectedCustomer,
-      int savedLogistics)
+      double savedLogistics)
       throws Exception {
     if (context == null) {
       throw new IllegalArgumentException("Context is required");
@@ -47,17 +46,17 @@ public final class QuotationShareHelper {
 
     int totalQuantity = 0;
     double totalVp = 0d;
-    int subtotal = 0;
+    long subtotal = 0;
 
     for (CartItem cartItem : cartItems) {
       totalQuantity += cartItem.getQuantity();
       totalVp += cartItem.getTotalVp();
-      subtotal += cartItem.getTotalPrice();
+      subtotal += cartItem.getLinePaise();
     }
 
-    int logistics = Math.max(0, savedLogistics);
+    double logistics = Math.max(0, savedLogistics);
 
-    int grandTotal = subtotal + logistics;
+    double grandTotal = (subtotal + Math.round(logistics * 100)) / 100.0;
 
     File quotationDirectory = new File(context.getCacheDir(), "quotations");
 
@@ -153,7 +152,7 @@ public final class QuotationShareHelper {
     return safeName;
   }
 
-  private static String createShareMessage(String orderType, Customer customer, int grandTotal) {
+  private static String createShareMessage(String orderType, Customer customer, double grandTotal) {
     String orderFor;
 
     if ("Customer".equalsIgnoreCase(safeText(orderType)) && customer != null) {
@@ -192,3 +191,4 @@ public final class QuotationShareHelper {
     return value == null ? "" : value.trim();
   }
 }
+

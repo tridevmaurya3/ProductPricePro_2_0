@@ -27,7 +27,7 @@ public class ProductDbHelper extends SQLiteOpenHelper {
    * Version 2:
    * categories table added
    */
-  private static final int DB_VERSION = 3;
+  private static final int DB_VERSION = 4;
 
   private static final String TABLE_PRODUCTS = "products";
   private static final String TABLE_HISTORY = "price_history";
@@ -100,7 +100,8 @@ public class ProductDbHelper extends SQLiteOpenHelper {
             + "price42 INTEGER NOT NULL DEFAULT 0,"
             + "price50 INTEGER NOT NULL DEFAULT 0,"
             + "active INTEGER NOT NULL DEFAULT 1,"
-            + "updated_at INTEGER NOT NULL"
+            + "updated_at INTEGER NOT NULL,"
+            + "billing_data TEXT NOT NULL DEFAULT ''"
             + ")");
   }
 
@@ -158,6 +159,12 @@ public class ProductDbHelper extends SQLiteOpenHelper {
     if (oldVersion < 3) {
       db.execSQL("ALTER TABLE products ADD COLUMN stock_no TEXT NOT NULL DEFAULT ''");
       db.execSQL("ALTER TABLE products ADD COLUMN effective_date TEXT NOT NULL DEFAULT ''");
+    }
+    if (oldVersion < 4) {
+      db.execSQL("ALTER TABLE products ADD COLUMN billing_data TEXT NOT NULL DEFAULT ''");
+      try (Cursor c = db.rawQuery("SELECT name FROM sqlite_master WHERE name='catalog_backup_products'", null)) {
+        if (c.moveToFirst()) db.execSQL("ALTER TABLE catalog_backup_products ADD COLUMN billing_data TEXT NOT NULL DEFAULT ''");
+      }
     }
     createIndexes(db);
   }
@@ -1024,6 +1031,7 @@ public class ProductDbHelper extends SQLiteOpenHelper {
 
   private ContentValues toValues(Product product) {
     ContentValues values = new ContentValues();
+    values.put("billing_data", product.getBillingData());
     values.put("stock_no", product.getStockNo());
     values.put("effective_date", product.getEffectiveDate());
 
@@ -1089,6 +1097,7 @@ public class ProductDbHelper extends SQLiteOpenHelper {
 
     product.setPrice50(cursor.getInt(cursor.getColumnIndexOrThrow("price50")));
 
+    product.setBillingData(cursor.getString(cursor.getColumnIndexOrThrow("billing_data")));
     product.setActive(cursor.getInt(cursor.getColumnIndexOrThrow("active")) == 1);
 
     product.setUpdatedAt(cursor.getLong(cursor.getColumnIndexOrThrow("updated_at")));
@@ -1131,3 +1140,4 @@ public class ProductDbHelper extends SQLiteOpenHelper {
     }
   }
 }
+

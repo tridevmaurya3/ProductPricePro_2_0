@@ -78,8 +78,8 @@ public class SavedQuotationAdapter extends
                         new Locale("en", "IN")
                 );
 
-        indianNumberFormat.setMinimumFractionDigits(0);
-        indianNumberFormat.setMaximumFractionDigits(0);
+        indianNumberFormat.setMinimumFractionDigits(2);
+        indianNumberFormat.setMaximumFractionDigits(2);
 
         dateFormat =
                 new SimpleDateFormat(
@@ -155,7 +155,7 @@ public class SavedQuotationAdapter extends
     }
 
     private String formatRupees(
-            int amount
+            double amount
     ) {
         return "₹"
                 + indianNumberFormat.format(

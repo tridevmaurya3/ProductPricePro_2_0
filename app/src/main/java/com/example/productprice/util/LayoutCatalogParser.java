@@ -127,16 +127,18 @@ public final class LayoutCatalogParser {
         group.setStockNo("@GROUP" + pageIndex + "-" + anchor.y);
         double[] v = anchor.values;
         group.setVolumePoint(v[1]);
-        group.setMrp((int) Math.round(v[2]));
+        group.setPaise(0, Math.round(v[2] * 100));
         if (associate) {
-          group.setPrice25((int) Math.round(v[5]));
-          group.setPrice35((int) Math.round(v[6]));
-          group.setPrice42((int) Math.round(v[7]));
-          group.setPrice50((int) Math.round(v[8]));
+          group.setPaise(1, Math.round(v[3] * 100));
+          group.setPaise(2, Math.round(v[4] * 100));
+          group.setPaise(4, Math.round(v[5] * 100));
+          group.setPaise(5, Math.round(v[6] * 100));
+          group.setPaise(6, Math.round(v[7] * 100));
+          group.setPaise(7, Math.round(v[8] * 100));
         } else {
-          group.setPrice15((int) Math.round(v[3]));
-          group.setPrice25((int) Math.round(v[4]));
-          group.setPrice35((int) Math.round(v[5]));
+          group.setPaise(3, Math.round(v[3] * 100));
+          group.setPaise(4, Math.round(v[4] * 100));
+          group.setPaise(5, Math.round(v[5] * 100));
         }
         output.addPriceGroup(group);
       }
@@ -243,18 +245,18 @@ public final class LayoutCatalogParser {
         if (matches.size() == 1) {
           double[] v = matches.get(0).values;
           row.setVolumePoint(v[1]);
-          row.setMrp((int) Math.round(v[2]));
+          row.setPaise(0, Math.round(v[2] * 100));
           if (associate) {
-            row.setRetailPrice((int) Math.round(v[3]));
-            row.setEarnBase((int) Math.round(v[4]));
-            row.setPrice25((int) Math.round(v[5]));
-            row.setPrice35((int) Math.round(v[6]));
-            row.setPrice42((int) Math.round(v[7]));
-            row.setPrice50((int) Math.round(v[8]));
+            row.setPaise(1, Math.round(v[3] * 100));
+            row.setPaise(2, Math.round(v[4] * 100));
+            row.setPaise(4, Math.round(v[5] * 100));
+            row.setPaise(5, Math.round(v[6] * 100));
+            row.setPaise(6, Math.round(v[7] * 100));
+            row.setPaise(7, Math.round(v[8] * 100));
           } else {
-            row.setPrice15((int) Math.round(v[3]));
-            row.setPrice25((int) Math.round(v[4]));
-            row.setPrice35((int) Math.round(v[5]));
+            row.setPaise(3, Math.round(v[3] * 100));
+            row.setPaise(4, Math.round(v[4] * 100));
+            row.setPaise(5, Math.round(v[5] * 100));
           }
         } else
           output.addWarning(
@@ -269,13 +271,15 @@ public final class LayoutCatalogParser {
           rows.put(stock, row);
         else if (old.hasAnyMappedPrice()
             && row.hasAnyMappedPrice()
-            && (old.getMrp() != row.getMrp()
+            && (old.getPaise(0) != row.getPaise(0)
+                || old.getPaise(1) != row.getPaise(1)
+                || old.getPaise(2) != row.getPaise(2)
                 || Math.abs(old.getVolumePoint() - row.getVolumePoint()) > .01
-                || !Objects.equals(old.getPrice15(), row.getPrice15())
-                || !Objects.equals(old.getPrice25(), row.getPrice25())
-                || !Objects.equals(old.getPrice35(), row.getPrice35())
-                || !Objects.equals(old.getPrice42(), row.getPrice42())
-                || !Objects.equals(old.getPrice50(), row.getPrice50())))
+                || old.getPaise(3) != row.getPaise(3)
+                || old.getPaise(4) != row.getPaise(4)
+                || old.getPaise(5) != row.getPaise(5)
+                || old.getPaise(6) != row.getPaise(6)
+                || old.getPaise(7) != row.getPaise(7)))
           output.addWarning("Stock " + stock + ": conflicting duplicate rows");
       }
     }
@@ -542,4 +546,5 @@ public final class LayoutCatalogParser {
     public void shadingFill(COSName name) {}
   }
 }
+
 

@@ -17,7 +17,7 @@ public class QuotationDbHelper extends SQLiteOpenHelper {
 
   private static final String DATABASE_NAME = "saved_quotations.db";
 
-  private static final int DATABASE_VERSION = 2;
+  private static final int DATABASE_VERSION = 3;
 
   private static final String TABLE_QUOTATIONS = "quotations";
 
@@ -137,6 +137,10 @@ public class QuotationDbHelper extends SQLiteOpenHelper {
               + TABLE_QUOTATIONS
               + " ADD COLUMN delivery_charge INTEGER NOT NULL DEFAULT 118");
     }
+    if (oldVersion < 3) {
+      database.execSQL("ALTER TABLE " + TABLE_QUOTATION_ITEMS + " ADD COLUMN billing_data TEXT NOT NULL DEFAULT ''");
+      database.execSQL("ALTER TABLE " + TABLE_QUOTATIONS + " ADD COLUMN delivery_tax_rate INTEGER NOT NULL DEFAULT -1");
+    }
   }
 
   private void createQuotationTable(SQLiteDatabase database) {
@@ -144,7 +148,7 @@ public class QuotationDbHelper extends SQLiteOpenHelper {
         "CREATE TABLE IF NOT EXISTS "
             + TABLE_QUOTATIONS
             + " ("
-            + "pickup INTEGER NOT NULL DEFAULT 0, delivery_charge INTEGER NOT NULL DEFAULT 118, "
+            + "pickup INTEGER NOT NULL DEFAULT 0, delivery_charge INTEGER NOT NULL DEFAULT 100, delivery_tax_rate INTEGER NOT NULL DEFAULT -1, "
             + Q_ID
             + " INTEGER PRIMARY KEY AUTOINCREMENT, "
             + Q_TITLE
@@ -221,6 +225,7 @@ public class QuotationDbHelper extends SQLiteOpenHelper {
             + " INTEGER NOT NULL DEFAULT 0, "
             + I_CREATED_AT
             + " INTEGER NOT NULL, "
+            + "billing_data TEXT NOT NULL DEFAULT '', "
             + "FOREIGN KEY("
             + I_QUOTATION_ID
             + ") REFERENCES "
@@ -559,35 +564,15 @@ public class QuotationDbHelper extends SQLiteOpenHelper {
   }
 
   private void calculateAndApplyTotals(SavedQuotation quotation, List<SavedQuotationItem> items) {
-    int totalQuantity = 0;
-    double totalVp = 0d;
-    int subtotal = 0;
-
-    for (SavedQuotationItem item : items) {
-      if (item == null || !item.isValid()) {
-        continue;
-      }
-
-      totalQuantity += item.getQuantity();
-
-      totalVp += item.getTotalVp();
-
-      subtotal += item.getTotalPrice();
-    }
-
-    int logistics =
-        com.example.productprice.util.ShippingPolicy.calculate(
-            totalVp, quotation.isPickup(), quotation.getDeliveryCharge());
-
-    quotation.setTotalQuantity(totalQuantity);
-
-    quotation.setTotalVp(totalVp);
-
-    quotation.setSubtotal(subtotal);
-
-    quotation.setLogistics(logistics);
-
-    quotation.setGrandTotal(subtotal + logistics);
+    List<com.example.productprice.model.CartItem> cart = new java.util.ArrayList<>();
+    for (SavedQuotationItem item : items) if (item != null && item.isValid()) cart.add(item.toCartItem());
+    com.example.productprice.util.OrderCalculation totals =
+        com.example.productprice.util.OrderCalculation.calculate(cart, quotation.isPickup(), quotation.getDeliveryCharge(), quotation.getDeliveryTaxRate());
+    quotation.setTotalQuantity(totals.quantity);
+    quotation.setTotalVp(totals.vp);
+    quotation.setSubtotal(totals.subtotal / 100.0);
+    quotation.setLogistics(totals.delivery / 100.0);
+    quotation.setGrandTotal(totals.total / 100.0);
   }
 
   private ContentValues createQuotationValues(SavedQuotation quotation, boolean includeCreatedAt) {
@@ -617,6 +602,7 @@ public class QuotationDbHelper extends SQLiteOpenHelper {
 
     values.put("pickup", quotation.isPickup() ? 1 : 0);
     values.put("delivery_charge", quotation.getDeliveryCharge());
+    values.put("delivery_tax_rate", quotation.getDeliveryTaxRate());
     values.put(Q_LOGISTICS, quotation.getLogistics());
 
     values.put(Q_GRAND_TOTAL, quotation.getGrandTotal());
@@ -658,6 +644,7 @@ public class QuotationDbHelper extends SQLiteOpenHelper {
     values.put(I_SELECTED_TIER, item.getSelectedTier());
 
     values.put(I_UNIT_PRICE, item.getEffectiveUnitPrice());
+    values.put("billing_data", item.getBillingData());
 
     values.put(I_QUANTITY, item.getQuantity());
 
@@ -682,18 +669,19 @@ public class QuotationDbHelper extends SQLiteOpenHelper {
             getString(cursor, Q_NOTES),
             getInt(cursor, Q_TOTAL_QUANTITY),
             getDouble(cursor, Q_TOTAL_VP),
-            getInt(cursor, Q_SUBTOTAL),
-            getInt(cursor, Q_LOGISTICS),
-            getInt(cursor, Q_GRAND_TOTAL),
+            getDouble(cursor, Q_SUBTOTAL),
+            getDouble(cursor, Q_LOGISTICS),
+            getDouble(cursor, Q_GRAND_TOTAL),
             getLong(cursor, Q_CREATED_AT),
             getLong(cursor, Q_UPDATED_AT));
     result.setPickup(getInt(cursor, "pickup") == 1);
     result.setDeliveryCharge(getInt(cursor, "delivery_charge"));
+    result.setDeliveryTaxRate(getInt(cursor, "delivery_tax_rate"));
     return result;
   }
 
   private SavedQuotationItem readQuotationItem(Cursor cursor) {
-    return new SavedQuotationItem(
+    SavedQuotationItem result = new SavedQuotationItem(
         getLong(cursor, I_ID),
         getLong(cursor, I_QUOTATION_ID),
         getLong(cursor, I_PRODUCT_ID),
@@ -711,6 +699,8 @@ public class QuotationDbHelper extends SQLiteOpenHelper {
         getInt(cursor, I_QUANTITY),
         getInt(cursor, I_SORT_ORDER),
         getLong(cursor, I_CREATED_AT));
+    result.setBillingData(getString(cursor, "billing_data"));
+    return result;
   }
 
   private int getColumnIndex(Cursor cursor, String columnName) {
@@ -741,3 +731,4 @@ public class QuotationDbHelper extends SQLiteOpenHelper {
     return cursor.isNull(index) ? 0d : cursor.getDouble(index);
   }
 }
+

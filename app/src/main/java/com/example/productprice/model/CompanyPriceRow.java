@@ -19,6 +19,28 @@ public class CompanyPriceRow {
 
     private String rawLine;
 
+    private final long[] exact = {-1,-1,-1,-1,-1,-1,-1,-1};
+    public long getPaise(int i) {
+        if (exact[i] >= 0) return exact[i];
+        Integer[] legacy = {mrp,retailPrice,earnBase,price15,price25,price35,price42,price50};
+        return legacy[i] == null ? -1 : legacy[i] * 100L;
+    }
+    public void setPaise(int i,long value) {
+        if (value < 0) throw new IllegalArgumentException("Negative price");
+        int rounded = Math.toIntExact((value + 50) / 100);
+        switch(i) {
+            case 0: setMrp(rounded); break;
+            case 1: setRetailPrice(rounded); break;
+            case 2: setEarnBase(rounded); break;
+            case 3: setPrice15(rounded); break;
+            case 4: setPrice25(rounded); break;
+            case 5: setPrice35(rounded); break;
+            case 6: setPrice42(rounded); break;
+            case 7: setPrice50(rounded); break;
+            default: throw new IllegalArgumentException("Unknown price column");
+        }
+        exact[i]=value;
+    }
     public CompanyPriceRow() {
         stockNo = "";
         productName = "";
@@ -151,3 +173,4 @@ public class CompanyPriceRow {
         return price;
     }
 }
+

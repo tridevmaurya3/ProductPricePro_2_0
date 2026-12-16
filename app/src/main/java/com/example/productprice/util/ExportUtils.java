@@ -46,12 +46,12 @@ public final class ExportUtils {
       row.add(Cell.text(product.getCategory()));
       row.add(Cell.text(product.getName()));
       row.add(Cell.decimal(product.getVp()));
-      row.add(Cell.currency(product.getFullPrice()));
-      row.add(Cell.currency(product.getPrice15()));
-      row.add(Cell.currency(product.getPrice25()));
-      row.add(Cell.currency(product.getPrice35()));
-      row.add(Cell.currency(product.getPrice42()));
-      row.add(Cell.currency(product.getPrice50()));
+      row.add(Cell.currency(product.getPricePaise("Full Price") / 100.0));
+      row.add(Cell.currency(product.getPricePaise("Price@15") / 100.0));
+      row.add(Cell.currency(product.getPricePaise("Price@25") / 100.0));
+      row.add(Cell.currency(product.getPricePaise("Price@35") / 100.0));
+      row.add(Cell.currency(product.getPricePaise("Price@42") / 100.0));
+      row.add(Cell.currency(product.getPricePaise("Price@50") / 100.0));
 
       rows.add(row);
     }
@@ -69,8 +69,8 @@ public final class ExportUtils {
       List<CartItem> items,
       int totalQuantity,
       double totalVp,
-      int logistics,
-      int grandTotal)
+      double logistics,
+      double grandTotal)
       throws Exception {
 
     writeQuoteXlsx(
@@ -86,8 +86,8 @@ public final class ExportUtils {
       List<CartItem> items,
       int totalQuantity,
       double totalVp,
-      int logistics,
-      int grandTotal,
+      double logistics,
+      double grandTotal,
       String orderType,
       Customer customer)
       throws Exception {
@@ -123,9 +123,9 @@ public final class ExportUtils {
       row.add(Cell.text(item.getProduct().getName()));
       row.add(Cell.number(item.getQuantity()));
       row.add(Cell.text(item.getTier()));
-      row.add(Cell.currency(item.getUnitPrice()));
+      row.add(Cell.currency(item.getUnitPaise()/100.0));
       row.add(Cell.decimal(item.getTotalVp()));
-      row.add(Cell.currency(item.getTotalPrice()));
+      row.add(Cell.currency(item.getLinePaise()/100.0));
 
       rows.add(row);
     }
@@ -221,12 +221,12 @@ public final class ExportUtils {
           product.getCategory(),
           product.getName(),
           formatDecimal(product.getVp()),
-          String.valueOf(product.getFullPrice()),
-          String.valueOf(product.getPrice15()),
-          String.valueOf(product.getPrice25()),
-          String.valueOf(product.getPrice35()),
-          String.valueOf(product.getPrice42()),
-          String.valueOf(product.getPrice50())
+          String.valueOf(product.getPricePaise("Full Price") / 100.0),
+          String.valueOf(product.getPricePaise("Price@15") / 100.0),
+          String.valueOf(product.getPricePaise("Price@25") / 100.0),
+          String.valueOf(product.getPricePaise("Price@35") / 100.0),
+          String.valueOf(product.getPricePaise("Price@42") / 100.0),
+          String.valueOf(product.getPricePaise("Price@50") / 100.0)
         };
 
         x = margin;
@@ -285,8 +285,8 @@ public final class ExportUtils {
       List<CartItem> items,
       int totalQuantity,
       double totalVp,
-      int logistics,
-      int grandTotal)
+      double logistics,
+      double grandTotal)
       throws Exception {
 
     writeQuotePdf(
@@ -302,8 +302,8 @@ public final class ExportUtils {
       List<CartItem> items,
       int totalQuantity,
       double totalVp,
-      int logistics,
-      int grandTotal,
+      double logistics,
+      double grandTotal,
       String orderType,
       Customer customer)
       throws Exception {
@@ -469,7 +469,7 @@ public final class ExportUtils {
     return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
         + "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
         + "<numFmts count=\"1\">"
-        + "<numFmt numFmtId=\"164\" formatCode=\"₹#,##0\"/>"
+        + "<numFmt numFmtId=\"164\" formatCode=\"₹#,##0.00\"/>"
         + "</numFmts>"
         + "<fonts count=\"3\">"
         + "<font>"
@@ -796,3 +796,4 @@ public final class ExportUtils {
     }
   }
 }
+

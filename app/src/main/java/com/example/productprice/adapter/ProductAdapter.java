@@ -44,8 +44,8 @@ public class ProductAdapter
                 new Locale("en", "IN")
         );
 
-        currencyFormat.setMaximumFractionDigits(0);
-        currencyFormat.setMinimumFractionDigits(0);
+        currencyFormat.setMaximumFractionDigits(2);
+        currencyFormat.setMinimumFractionDigits(2);
     }
 
     public void submitList(List<Product> newProducts) {
@@ -95,7 +95,7 @@ public class ProductAdapter
         return products.size();
     }
 
-    private String formatCurrency(int value) {
+    private String formatCurrency(double value) {
         return currencyFormat.format(
                 Math.max(0, value)
         );
@@ -202,37 +202,37 @@ public class ProductAdapter
 
             fullPrice.setText(
                     formatCurrency(
-                            product.getFullPrice()
+                            product.getPricePaise("Full Price") / 100.0
                     )
             );
 
             price15.setText(
                     formatCurrency(
-                            product.getPrice15()
+                            product.getPricePaise("Price@15") / 100.0
                     )
             );
 
             price25.setText(
                     formatCurrency(
-                            product.getPrice25()
+                            product.getPricePaise("Price@25") / 100.0
                     )
             );
 
             price35.setText(
                     formatCurrency(
-                            product.getPrice35()
+                            product.getPricePaise("Price@35") / 100.0
                     )
             );
 
             price42.setText(
                     formatCurrency(
-                            product.getPrice42()
+                            product.getPricePaise("Price@42") / 100.0
                     )
             );
 
             price50.setText(
                     formatCurrency(
-                            product.getPrice50()
+                            product.getPricePaise("Price@50") / 100.0
                     )
             );
 

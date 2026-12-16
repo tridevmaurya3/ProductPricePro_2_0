@@ -46,9 +46,9 @@ public class CartAdapter extends RecyclerView.Adapter<CartAdapter.CartViewHolder
     public void onBindViewHolder(@NonNull CartViewHolder holder, int position) {
         CartItem item = items.get(position);
         holder.name.setText(item.getProduct().getName());
-        holder.meta.setText(String.format(Locale.getDefault(), "%s • Qty %d • %.2f VP • ₹%d each",
-                item.getTier(), item.getQuantity(), item.getTotalVp(), item.getUnitPrice()));
-        holder.total.setText("₹" + item.getTotalPrice());
+        holder.meta.setText(String.format(Locale.getDefault(), "%s • Qty %d • %.2f VP • ₹%.2f each",
+                item.getTier(), item.getQuantity(), item.getTotalVp(), item.getUnitPaise()/100.0));
+        holder.total.setText("₹" + com.example.productprice.util.BillingPrice.format(item.getLinePaise()));
         holder.remove.setOnClickListener(v -> {
             int adapterPosition = holder.getBindingAdapterPosition();
             if (adapterPosition != RecyclerView.NO_POSITION) listener.onRemove(adapterPosition);
@@ -75,3 +75,4 @@ public class CartAdapter extends RecyclerView.Adapter<CartAdapter.CartViewHolder
         }
     }
 }
+

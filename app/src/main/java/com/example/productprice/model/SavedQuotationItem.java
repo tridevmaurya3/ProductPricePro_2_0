@@ -6,6 +6,18 @@ import java.util.Objects;
 public class SavedQuotationItem {
 
     private long id;
+    private String billingData = "";
+    public String getBillingData() { return billingData; }
+    public void setBillingData(String value) { billingData=value==null?"":value; }
+    public CartItem toCartItem() {
+        Product p=new Product();
+        p.setId(productId); p.setName(productName); p.setCategory(category); p.setVp(volumePoint);
+        p.setFullPrice(fullPrice); p.setPrice15(price15); p.setPrice25(price25);
+        p.setPrice35(price35); p.setPrice42(price42); p.setPrice50(price50);
+        p.setBillingData(billingData);
+        return new CartItem(p, quantity, getSelectedTier(), getEffectiveUnitPrice());
+    }
+
     private long quotationId;
 
     private long productId;
@@ -376,6 +388,7 @@ public class SavedQuotationItem {
             return;
         }
 
+        this.billingData = product.getBillingData();
         this.productId =
                 product.getId();
 

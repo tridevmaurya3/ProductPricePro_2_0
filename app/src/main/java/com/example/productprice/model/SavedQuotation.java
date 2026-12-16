@@ -27,9 +27,12 @@ public class SavedQuotation {
 
   private int totalQuantity;
   private double totalVp;
-  private int subtotal;
+  private double subtotal;
   private boolean pickup;
-  private int deliveryCharge = 118;
+  private int deliveryCharge = 100;
+  private int deliveryTaxRate = -1;
+  public int getDeliveryTaxRate() { return deliveryTaxRate; }
+  public void setDeliveryTaxRate(int rate) { deliveryTaxRate = rate >= 0 && rate <= 100 ? rate : -1; }
 
   public boolean isPickup() {
     return pickup;
@@ -47,8 +50,8 @@ public class SavedQuotation {
     deliveryCharge = Math.max(0, value);
   }
 
-  private int logistics;
-  private int grandTotal;
+  private double logistics;
+  private double grandTotal;
 
   private long createdAt;
   private long updatedAt;
@@ -97,9 +100,9 @@ public class SavedQuotation {
       String notes,
       int totalQuantity,
       double totalVp,
-      int subtotal,
-      int logistics,
-      int grandTotal,
+      double subtotal,
+      double logistics,
+      double grandTotal,
       long createdAt,
       long updatedAt) {
     this.id = id;
@@ -243,27 +246,27 @@ public class SavedQuotation {
     this.totalVp = Math.max(0d, totalVp);
   }
 
-  public int getSubtotal() {
+  public double getSubtotal() {
     return subtotal;
   }
 
-  public void setSubtotal(int subtotal) {
+  public void setSubtotal(double subtotal) {
     this.subtotal = Math.max(0, subtotal);
   }
 
-  public int getLogistics() {
+  public double getLogistics() {
     return logistics;
   }
 
-  public void setLogistics(int logistics) {
+  public void setLogistics(double logistics) {
     this.logistics = Math.max(0, logistics);
   }
 
-  public int getGrandTotal() {
+  public double getGrandTotal() {
     return grandTotal;
   }
 
-  public void setGrandTotal(int grandTotal) {
+  public void setGrandTotal(double grandTotal) {
     this.grandTotal = Math.max(0, grandTotal);
   }
 
@@ -405,3 +408,4 @@ public class SavedQuotation {
     return Objects.hash(getDisplayTitle(), createdAt);
   }
 }
+

@@ -44,8 +44,8 @@ public final class BrandedQuotationPdf {
       List<CartItem> items,
       int quantity,
       double vp,
-      int logistics,
-      int grandTotal,
+      double logistics,
+      double grandTotal,
       String orderType,
       Customer customer)
       throws Exception {
@@ -65,8 +65,8 @@ public final class BrandedQuotationPdf {
       List<CartItem> items,
       int quantity,
       double vp,
-      int logistics,
-      int grandTotal,
+      double logistics,
+      double grandTotal,
       String orderType,
       Customer customer) {
     Date now = new Date();
@@ -101,7 +101,7 @@ public final class BrandedQuotationPdf {
           .append(':')
           .append(item.getQuantity())
           .append(':')
-          .append(item.getUnitPrice());
+          .append(item.getUnitPaise()/100.0);
     reference =
         "Q-"
             + new SimpleDateFormat("yyyyMMdd", Locale.US).format(now)
@@ -149,8 +149,8 @@ public final class BrandedQuotationPdf {
           cell(decimal(item.getTotalVp()), 3, baseline, 9, ink, false);
           cell(discount, 4, baseline, 9, green, true);
           cell(level, 5, baseline, 9, green, false);
-          cell(money(item.getUnitPrice()), 6, baseline, 10, ink, false);
-          cell(money(item.getTotalPrice()), 7, baseline, 10, green, false);
+          cell(money(item.getUnitPaise()/100.0), 6, baseline, 10, ink, false);
+          cell(money(item.getLinePaise()/100.0), 7, baseline, 10, green, false);
         }
         line(LEFT, y + rowHeight, RIGHT, y + rowHeight, Color.rgb(219, 231, 223));
         y += rowHeight;
@@ -303,8 +303,8 @@ public final class BrandedQuotationPdf {
     return result;
   }
 
-  private static String money(int value) {
-    return "Rs. " + String.format(Locale.US, "%,d", value);
+  private static String money(double value) {
+    return "Rs. " + String.format(Locale.US, "%,.2f", value);
   }
 
   private static String decimal(double value) {
@@ -322,3 +322,4 @@ public final class BrandedQuotationPdf {
     return tier.startsWith(prefix) ? tier.substring(prefix.length()) + "%" : "0%";
   }
 }
+

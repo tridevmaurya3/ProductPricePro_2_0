@@ -86,7 +86,8 @@ public class MainActivity extends AppCompatActivity {
   private TextView totalProducts;
   private TextView totalVp;
   private boolean pickup = false;
-  private int deliveryCharge = 118;
+  private int deliveryCharge = 100;
+  private int deliveryTaxRate = -1;
   private TextView logisticsText;
   private TextView grandTotal;
 
@@ -147,7 +148,8 @@ public class MainActivity extends AppCompatActivity {
 
   private void bindViews() {
     pickup = getPreferences(MODE_PRIVATE).getBoolean("pickup", false);
-    deliveryCharge = getPreferences(MODE_PRIVATE).getInt("delivery_charge", 118);
+    deliveryCharge = getPreferences(MODE_PRIVATE).getInt("delivery_charge", 100);
+    deliveryTaxRate = getPreferences(MODE_PRIVATE).getInt("delivery_tax_rate", -1);
     MaterialToolbar toolbar = findViewById(R.id.toolbar);
 
     setSupportActionBar(toolbar);
@@ -464,6 +466,7 @@ public class MainActivity extends AppCompatActivity {
 
       pickup = quotation.isPickup();
       deliveryCharge = quotation.getDeliveryCharge();
+      deliveryTaxRate = quotation.getDeliveryTaxRate();
       restoreSavedOrderTypeAndCustomer(quotation);
 
       cartItems.clear();
@@ -626,6 +629,7 @@ public class MainActivity extends AppCompatActivity {
     product.setPrice42(savedItem.getPrice42());
 
     product.setPrice50(savedItem.getPrice50());
+    product.setBillingData(savedItem.getBillingData());
 
     product.setActive(true);
 
@@ -757,6 +761,7 @@ public class MainActivity extends AppCompatActivity {
 
     quotation.setPickup(pickup);
     quotation.setDeliveryCharge(deliveryCharge);
+    quotation.setDeliveryTaxRate(deliveryTaxRate);
     List<SavedQuotationItem> savedItems = new ArrayList<>();
 
     for (int index = 0; index < cartItems.size(); index++) {
@@ -1061,26 +1066,26 @@ public class MainActivity extends AppCompatActivity {
 
     selectedVp.setText(String.format(Locale.getDefault(), "%.2f VP", selectedProduct.getVp()));
 
-    selectedFull.setText(formatRupees(selectedProduct.getFullPrice()));
+    selectedFull.setText(formatRupees(selectedProduct.getPricePaise("Full Price") / 100.0));
 
-    selectedPrice.setText(formatRupees(selectedProduct.getPriceForTier(selectedTier)));
+    selectedPrice.setText(formatRupees(selectedProduct.getPricePaise(selectedTier) / 100.0));
 
-    selectedPrice15.setText(formatRupees(selectedProduct.getPrice15()));
+    selectedPrice15.setText(formatRupees(selectedProduct.getPricePaise("Price@15") / 100.0));
 
-    selectedPrice25.setText(formatRupees(selectedProduct.getPrice25()));
+    selectedPrice25.setText(formatRupees(selectedProduct.getPricePaise("Price@25") / 100.0));
 
-    selectedPrice35.setText(formatRupees(selectedProduct.getPrice35()));
+    selectedPrice35.setText(formatRupees(selectedProduct.getPricePaise("Price@35") / 100.0));
 
-    selectedPrice42.setText(formatRupees(selectedProduct.getPrice42()));
+    selectedPrice42.setText(formatRupees(selectedProduct.getPricePaise("Price@42") / 100.0));
 
-    selectedPrice50.setText(formatRupees(selectedProduct.getPrice50()));
+    selectedPrice50.setText(formatRupees(selectedProduct.getPricePaise("Price@50") / 100.0));
   }
 
-  private String formatRupees(int amount) {
+  private String formatRupees(double amount) {
     NumberFormat numberFormat = NumberFormat.getNumberInstance(new Locale("en", "IN"));
 
-    numberFormat.setMinimumFractionDigits(0);
-    numberFormat.setMaximumFractionDigits(0);
+    numberFormat.setMinimumFractionDigits(2);
+    numberFormat.setMaximumFractionDigits(2);
 
     return "₹" + numberFormat.format(amount);
   }
@@ -1185,10 +1190,15 @@ public class MainActivity extends AppCompatActivity {
     pick.setChecked(pickup);
     box.addView(pick);
     android.widget.EditText fee = new android.widget.EditText(this);
-    fee.setHint("Delivery charge below 100 VP, including tax (Rs.)");
+    fee.setHint("Delivery fee below 100 VP (base if single GST rate; inclusive otherwise)");
     fee.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     fee.setText(String.valueOf(deliveryCharge));
     box.addView(fee);
+    android.widget.EditText gst = new android.widget.EditText(this);
+    gst.setHint("Delivery GST % (blank = estimate; 0 = inclusive fee)");
+    gst.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    gst.setText(deliveryTaxRate < 0 ? "" : String.valueOf(deliveryTaxRate));
+    box.addView(gst);
     android.widget.CheckBox mono = new android.widget.CheckBox(this);
     mono.setText("Ink-saving black & white PDF");
     mono.setChecked(getSharedPreferences("quotation_design", 0).getBoolean("mono", false));
@@ -1202,13 +1212,17 @@ public class MainActivity extends AppCompatActivity {
             (d, w) -> {
               try {
                 int value = Integer.parseInt(fee.getText().toString());
-                if (value < 0 || value > 100000) throw new IllegalArgumentException();
+                String gstText = gst.getText().toString().trim();
+                int rate = gstText.isEmpty() ? -1 : Integer.parseInt(gstText);
+                if (value < 0 || value > 100000 || rate < -1 || rate > 100) throw new IllegalArgumentException();
+                deliveryTaxRate = rate;
                 pickup = pick.isChecked();
                 deliveryCharge = value;
                 getPreferences(MODE_PRIVATE)
                     .edit()
                     .putBoolean("pickup", pickup)
                     .putInt("delivery_charge", deliveryCharge)
+                    .putInt("delivery_tax_rate", deliveryTaxRate)
                     .apply();
                 getSharedPreferences("quotation_design", 0)
                     .edit()
@@ -1223,25 +1237,10 @@ public class MainActivity extends AppCompatActivity {
   }
 
   private OrderTotals calculateOrderTotals() {
-    int totalQuantity = 0;
-    double totalVolumePoints = 0d;
-    int subtotal = 0;
-
-    for (CartItem cartItem : cartItems) {
-      totalQuantity += cartItem.getQuantity();
-
-      totalVolumePoints += cartItem.getTotalVp();
-
-      subtotal += cartItem.getTotalPrice();
-    }
-
-    int logistics =
-        com.example.productprice.util.ShippingPolicy.calculate(
-            totalVolumePoints, pickup, deliveryCharge);
-
-    int finalTotal = subtotal + logistics;
-
-    return new OrderTotals(totalQuantity, totalVolumePoints, subtotal, logistics, finalTotal);
+    com.example.productprice.util.OrderCalculation totals =
+        com.example.productprice.util.OrderCalculation.calculate(cartItems, pickup, deliveryCharge, deliveryTaxRate);
+    return new OrderTotals(totals.quantity, totals.vp, totals.subtotal / 100.0,
+        totals.delivery / 100.0, totals.total / 100.0);
   }
 
   private void updateOrderSummary() {
@@ -1265,8 +1264,16 @@ public class MainActivity extends AppCompatActivity {
     logisticsText.setText(
         "Logistics: "
             + formatRupees(totals.logistics)
-            + (totals.logistics > 0 ? " (below 100 VP, tax included)" : ""));
+            + (totals.logistics > 0 ? " (below 100 VP, estimated tax included)" : ""));
 
+    com.example.productprice.util.OrderCalculation breakdown = com.example.productprice.util.OrderCalculation.calculate(cartItems, pickup, deliveryCharge, deliveryTaxRate);
+    if (!orderEmpty && breakdown.fullBasis) {
+      logisticsText.append("\nRetail: " + formatRupees(breakdown.retail/100.0)
+        + " • Discount: -" + formatRupees(breakdown.discount/100.0)
+        + " • Product GST: " + formatRupees(breakdown.productGst/100.0));
+      if (breakdown.deliveryGst>0) logisticsText.append(" • Delivery GST: " + formatRupees(breakdown.deliveryGst/100.0));
+    }
+    if (!orderEmpty && breakdown.uncertain) logisticsText.append(" • GST estimate / verify checkout");
     logisticsText.append(pickup ? " • Pickup • Tap to change" : " • Delivery • Tap to change");
     grandTotal.setText("Grand Total: " + formatRupees(totals.grandTotal));
 
@@ -1464,12 +1471,12 @@ public class MainActivity extends AppCompatActivity {
 
     private final int totalQuantity;
     private final double totalVp;
-    private final int subtotal;
-    private final int logistics;
-    private final int grandTotal;
+    private final double subtotal;
+    private final double logistics;
+    private final double grandTotal;
 
     private OrderTotals(
-        int totalQuantity, double totalVp, int subtotal, int logistics, int grandTotal) {
+        int totalQuantity, double totalVp, double subtotal, double logistics, double grandTotal) {
       this.totalQuantity = totalQuantity;
 
       this.totalVp = totalVp;
@@ -1482,3 +1489,4 @@ public class MainActivity extends AppCompatActivity {
     }
   }
 }
+

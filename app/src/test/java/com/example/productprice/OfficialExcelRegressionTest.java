@@ -31,7 +31,7 @@ public class OfficialExcelRegressionTest {
     check(second.getStockNo().equals("ZX2027"), "New SKU format");
     check(second.getCategory().equals("FUTURE WELLNESS"), "New category");
     check(first.getPrice25() == 1600 && second.getPrice25() == 1600, "Actual merged cells/reordered columns");
-    check(first.getPrice50() == 1001, "Two-stage displayed paise rounding");
+    check(first.getPrice50() == 1001 && first.getPricePaise("Price@50") == 100050, "Exact displayed paise retained");
     check(first.getVp() == 0, "Zero VP accepted");
 
     try { read(workbook(true, true, false)); throw new AssertionError("Missing price accepted"); }
@@ -56,6 +56,15 @@ public class OfficialExcelRegressionTest {
     check(result.getProductCount() == 57 && result.getCategoryCount() == 15, "December 2026 fixture count");
     check(a.getWarnings().toString().contains("Excluded 6 supplemental items"), "Supplemental warning");
     check(result.getProducts().stream().anyMatch(r -> r.getStockNo().equals("0006")), "Leading-zero fixture SKU");
+    for (Product product : result.getProducts()) {
+      for (String tier : new String[]{"Full Price","Price@15","Price@25","Price@35","Price@42","Price@50"}) {
+        int rate = com.example.productprice.util.BillingPrice.rate(product,tier);
+        check(rate == 5 || rate == 18, "Reconciled GST: " + product.getStockNo() + "/" + tier);
+      }
+    }
+    Product dino=result.getProducts().stream().filter(r->r.getStockNo().equals("1236")).findFirst().get();
+    check(com.example.productprice.util.OrderCalculation.calculate(java.util.Collections.singletonList(
+      new com.example.productprice.model.CartItem(dino,2,"Price@50")),false,100).total==138077,"Dino checkout");
   }
 
   public static void main(String[] args) throws Exception {
@@ -125,3 +134,4 @@ public class OfficialExcelRegressionTest {
     return bytes.toByteArray();
   }
 }
+

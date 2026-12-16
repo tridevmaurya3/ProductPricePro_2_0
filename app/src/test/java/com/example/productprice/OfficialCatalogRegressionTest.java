@@ -290,7 +290,7 @@ public class OfficialCatalogRegressionTest {
     assertEquals("Old product", old.getName());
     assertEquals(700, old.getPrice25());
     assertEquals("", old.getStockNo());
-    assertEquals(3, helper.getReadableDatabase().getVersion());
+    assertEquals(4, helper.getReadableDatabase().getVersion());
   }
 
   @Test
@@ -310,12 +310,12 @@ public class OfficialCatalogRegressionTest {
     long id = helper.saveQuotation(quote, items);
     SavedQuotation read = helper.getQuotation(id);
     assertTrue(read.isPickup());
-    assertEquals(0, read.getLogistics());
-    assertEquals(1600, read.getGrandTotal());
+    assertEquals(0.0, read.getLogistics(), 0.001);
+    assertEquals(1600.0, read.getGrandTotal(), 0.001);
     assertEquals(150, read.getDeliveryCharge());
     read.setPickup(false);
     helper.saveQuotation(read, items);
-    assertEquals(1750, helper.getQuotation(id).getGrandTotal());
+    assertEquals(1750.0, helper.getQuotation(id).getGrandTotal(), 0.001);
   }
 
   @Test
@@ -388,7 +388,7 @@ public class OfficialCatalogRegressionTest {
     customer.setAddress("Sample address for quotation layout verification");
     int qty = items.stream().mapToInt(CartItem::getQuantity).sum();
     double vp = items.stream().mapToDouble(CartItem::getTotalVp).sum();
-    int sum = items.stream().mapToInt(CartItem::getTotalPrice).sum();
+    double sum = items.stream().mapToLong(CartItem::getLinePaise).sum() / 100.0;
     File out = new File(context.getCacheDir(), "quotation-layout.pdf");
     BrandedQuotationPdf.write(
         context.getContentResolver(),
@@ -412,7 +412,7 @@ public class OfficialCatalogRegressionTest {
           selected.size(),
           selected.stream().mapToDouble(CartItem::getTotalVp).sum(),
           118,
-          selected.stream().mapToInt(CartItem::getTotalPrice).sum() + 118,
+          selected.stream().mapToLong(CartItem::getLinePaise).sum() / 100.0 + 118,
           "Customer",
           customer);
       assertTrue(sample.length() > 1000);
@@ -427,4 +427,5 @@ public class OfficialCatalogRegressionTest {
       }
   }
 }
+
 

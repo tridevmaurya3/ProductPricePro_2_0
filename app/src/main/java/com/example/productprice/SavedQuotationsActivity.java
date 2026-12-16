@@ -845,6 +845,7 @@ public class SavedQuotationsActivity extends AppCompatActivity
     product.setPrice42(savedItem.getPrice42());
 
     product.setPrice50(savedItem.getPrice50());
+    product.setBillingData(savedItem.getBillingData());
 
     product.setActive(true);
 
@@ -942,3 +943,4 @@ public class SavedQuotationsActivity extends AppCompatActivity
     return exception.getMessage().trim();
   }
 }
+

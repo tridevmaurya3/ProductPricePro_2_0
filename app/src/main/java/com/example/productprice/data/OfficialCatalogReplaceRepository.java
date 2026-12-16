@@ -112,6 +112,7 @@ public class OfficialCatalogReplaceRepository {
             name += " [" + p.getStockNo() + "]";
         }
         v.put("name", name);
+        v.put("billing_data", p.getBillingData());
         v.put("stock_no", p.getStockNo());
         v.put("effective_date", effectiveDate);
         v.put("category", p.getCategory());
@@ -200,7 +201,10 @@ public class OfficialCatalogReplaceRepository {
       }
       for (String table : new String[] {TABLE_PRODUCTS, TABLE_CATEGORIES, TABLE_HISTORY}) {
         db.delete(table, null, null);
-        db.execSQL("INSERT INTO " + table + " SELECT * FROM catalog_backup_" + table);
+        if (TABLE_PRODUCTS.equals(table)) {
+          String columns = "id,stock_no,effective_date,category,name,vp,full_price,price15,price25,price35,price42,price50,active,updated_at,billing_data";
+          db.execSQL("INSERT INTO products (" + columns + ") SELECT " + columns + " FROM catalog_backup_products");
+        } else db.execSQL("INSERT INTO " + table + " SELECT * FROM catalog_backup_" + table);
         db.execSQL("DROP TABLE catalog_backup_" + table);
       }
       db.execSQL(
@@ -269,3 +273,4 @@ public class OfficialCatalogReplaceRepository {
     }
   }
 }
+

@@ -288,15 +288,15 @@ public final class CompanyPriceExcelParser {
         item.setCategory(category);
         item.setRawLine(sheet + " row " + r);
         item.setVolumePoint(number(table, r, active.vp, "VP", true));
-        item.setMrp(price(table, r, active.mrp, "MRP"));
-        item.setPrice25(price(table, r, active.p25, "25% / Silver"));
-        item.setPrice35(price(table, r, active.p35, "35% / Gold"));
+        item.setPaise(0, price(table, r, active.mrp, "MRP"));
+        item.setPaise(4, price(table, r, active.p25, "25% / Silver"));
+        item.setPaise(5, price(table, r, active.p35, "35% / Gold"));
         if (associate) {
-          if (active.retail > 0) item.setRetailPrice(price(table, r, active.retail, "Retail Price"));
-          if (active.earn > 0) item.setEarnBase(price(table, r, active.earn, "Earn Base"));
-          item.setPrice42(price(table, r, active.p42, "42%"));
-          item.setPrice50(price(table, r, active.p50, "50%"));
-        } else item.setPrice15(price(table, r, active.p15, "15% / Bronze"));
+          if (active.retail > 0) item.setPaise(1, price(table, r, active.retail, "Retail Price"));
+          if (active.earn > 0) item.setPaise(2, price(table, r, active.earn, "Earn Base"));
+          item.setPaise(6, price(table, r, active.p42, "42%"));
+          item.setPaise(7, price(table, r, active.p50, "50%"));
+        } else item.setPaise(3, price(table, r, active.p15, "15% / Bronze"));
         for (CompanyPriceRow existing : output.getRows())
           if (existing.getStockNo().equals(stock))
             throw new IOException(sheet + " row " + r + ": duplicate Stock No. " + stock);
@@ -341,11 +341,12 @@ public final class CompanyPriceExcelParser {
     }
   }
 
-  private static int price(Table table, int row, int col, String label) throws IOException {
+  private static long price(Table table, int row, int col, String label) throws IOException {
     // Official PDFs show two decimal places. Round the saved Excel number to the
     // displayed rupee/paise amount first, then use the app's whole-rupee model.
     double value = number(table, row, col, label, false);
     return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP)
-        .setScale(0, RoundingMode.HALF_UP).intValueExact();
+        .movePointRight(2).longValueExact();
   }
 }
+

@@ -50,6 +50,18 @@ public class CartItem {
     return unitPrice;
   }
 
+  public long getUnitPaise() {
+    return unitPrice == product.getPriceForTier(tier) ? product.getPricePaise(tier) : unitPrice * 100L;
+  }
+  public long getLinePaise() {
+    return unitPrice == product.getPriceForTier(tier)
+        ? com.example.productprice.util.BillingPrice.line(product, tier, quantity)
+        : unitPrice * 100L * quantity;
+  }
+  public int getRate() {
+    return unitPrice == product.getPriceForTier(tier)
+        ? com.example.productprice.util.BillingPrice.rate(product, tier) : -1;
+  }
   public int getTotalPrice() {
     return unitPrice * quantity;
   }
@@ -62,3 +74,4 @@ public class CartItem {
     return Product.normalizeTier(tier);
   }
 }
+

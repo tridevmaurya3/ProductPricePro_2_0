@@ -2,6 +2,13 @@ package com.example.productprice.model;
 
 public class Product {
   private long id;
+  private String billingData = "";
+  public String getBillingData() { return billingData; }
+  public void setBillingData(String data) { billingData = data == null ? "" : data; }
+  public long getPricePaise(String tier) {
+    return com.example.productprice.util.BillingPrice.price(this, tier);
+  }
+
   private String stockNo = "";
   private String effectiveDate = "";
 
@@ -79,6 +86,7 @@ public class Product {
   }
 
   public void setFullPrice(int fullPrice) {
+    if (this.fullPrice != fullPrice) billingData = "";
     this.fullPrice = fullPrice;
   }
 
@@ -87,6 +95,7 @@ public class Product {
   }
 
   public void setPrice15(int price15) {
+    if (this.price15 != price15) billingData = "";
     this.price15 = price15;
   }
 
@@ -95,6 +104,7 @@ public class Product {
   }
 
   public void setPrice25(int price25) {
+    if (this.price25 != price25) billingData = "";
     this.price25 = price25;
   }
 
@@ -103,6 +113,7 @@ public class Product {
   }
 
   public void setPrice35(int price35) {
+    if (this.price35 != price35) billingData = "";
     this.price35 = price35;
   }
 
@@ -111,6 +122,7 @@ public class Product {
   }
 
   public void setPrice42(int price42) {
+    if (this.price42 != price42) billingData = "";
     this.price42 = price42;
   }
 
@@ -119,6 +131,7 @@ public class Product {
   }
 
   public void setPrice50(int price50) {
+    if (this.price50 != price50) billingData = "";
     this.price50 = price50;
   }
 
@@ -192,3 +205,4 @@ public class Product {
     }
   }
 }
+

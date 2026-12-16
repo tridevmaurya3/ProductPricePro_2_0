@@ -73,13 +73,15 @@ public final class OfficialFullCatalogBuilder {
         result.addError(label + ": incomplete official price data; catalog has NOT been applied.");
         continue;
       }
-      if (ar.getMrp() != pr.getMrp()
-          || !samePrice(ar.getPrice25(), pr.getPrice25())
-          || !samePrice(ar.getPrice35(), pr.getPrice35())
+      if (ar.getPaise(0) != pr.getPaise(0)
+          || !sharedPrice(ar.getPaise(4), pr.getPaise(4))
+          || !sharedPrice(ar.getPaise(5), pr.getPaise(5))
           || Math.abs(ar.getVolumePoint() - pr.getVolumePoint()) > .011) {
         result.addError(label + ": the two price lists disagree on MRP, VP or shared prices.");
         continue;
       }
+      if (ar.getPaise(4) != pr.getPaise(4) || ar.getPaise(5) != pr.getPaise(5))
+        result.addWarning(label + ": shared tier differs by one paise; Associate tier retained.");
       if (ar.getPrice25() <= 0 || ar.getPrice35() <= 0 || ar.getPrice42() <= 0
           || ar.getPrice50() <= 0 || pr.getPrice15() <= 0
           || ar.getPrice25() > ar.getMrp() || ar.getPrice35() > ar.getMrp()
@@ -108,6 +110,13 @@ public final class OfficialFullCatalogBuilder {
       product.setPrice35(ar.getPrice35());
       product.setPrice42(ar.getPrice42());
       product.setPrice50(ar.getPrice50());
+      product.setBillingData(com.example.productprice.util.BillingPrice.encode(ar, pr));
+      for (String tier : new String[] {"Full Price","Price@15","Price@25","Price@35","Price@42","Price@50"}) {
+        if (BillingPrice.rate(product,tier)<0) {
+          result.addWarning(label + ": tax basis could not be reconciled; published price retained, verify checkout.");
+          break;
+        }
+      }
       product.setActive(true);
       result.addProduct(product);
     }
@@ -134,25 +143,27 @@ public final class OfficialFullCatalogBuilder {
       boolean associate) {
     CompanyPriceRow found = null;
     for (CompanyPriceRow group : groups) {
-      if (group.getMrp() != reference.getMrp()
+      if (group.getPaise(0) != reference.getPaise(0)
           || Math.abs(group.getVolumePoint() - reference.getVolumePoint()) > .011
-          || !samePrice(group.getPrice25(), reference.getPrice25())
-          || !samePrice(group.getPrice35(), reference.getPrice35())) continue;
+          || !sharedPrice(group.getPaise(4), reference.getPaise(4))
+          || !sharedPrice(group.getPaise(5), reference.getPaise(5))) continue;
       if (found != null
-          && (!samePrice(found.getPrice15(), group.getPrice15())
-              || !samePrice(found.getPrice42(), group.getPrice42())
-              || !samePrice(found.getPrice50(), group.getPrice50()))) return;
+          && (found.getPaise(3) != group.getPaise(3)
+              || found.getPaise(6) != group.getPaise(6)
+              || found.getPaise(7) != group.getPaise(7))) return;
       found = group;
     }
     if (found == null) return;
-    target.setMrp(found.getMrp());
+    target.setPaise(0, found.getPaise(0));
     target.setVolumePoint(found.getVolumePoint());
-    target.setPrice25(found.getPrice25());
-    target.setPrice35(found.getPrice35());
+    target.setPaise(4, found.getPaise(4));
+    target.setPaise(5, found.getPaise(5));
     if (associate) {
-      target.setPrice42(found.getPrice42());
-      target.setPrice50(found.getPrice50());
-    } else target.setPrice15(found.getPrice15());
+      target.setPaise(1, found.getPaise(1));
+      target.setPaise(2, found.getPaise(2));
+      target.setPaise(6, found.getPaise(6));
+      target.setPaise(7, found.getPaise(7));
+    } else target.setPaise(3, found.getPaise(3));
   }
 
   private static String normalizeStock(String value) {
@@ -163,8 +174,8 @@ public final class OfficialFullCatalogBuilder {
     return value == null ? "" : value.trim().toLowerCase(Locale.US).replaceAll("\\s+", " ");
   }
 
-  private static boolean samePrice(Integer a, Integer b) {
-    return java.util.Objects.equals(a, b);
+  private static boolean sharedPrice(long a, long b) {
+    return a >= 0 && b >= 0 && Math.abs(a - b) <= 1;
   }
 
   private static String firstNonEmpty(String a, String b) {
@@ -177,4 +188,5 @@ public final class OfficialFullCatalogBuilder {
         : value.replace("®", "").replace("™", "").replace("–", "-").replaceAll("\\s+", " ").trim();
   }
 }
+
 
